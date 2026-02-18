@@ -189,10 +189,10 @@ def render_step_2_upload_file():
             validation_result = CSVProcessor.validate_csv_structure(df)
 
             if not validation_result['is_valid']:
-                st.error("⚠️ CSV file has structural issues:")
+                st.warning("⚠️ CSV file has some structural issues (you can still proceed):")
                 for issue in validation_result['issues']:
-                    st.error(f"- {issue}")
-                return
+                    st.warning(f"- {issue}")
+                st.info("💡 These issues won't affect the assessment if the columns aren't used.")
 
             # Show file statistics
             stats = CSVProcessor.get_basic_stats(df)

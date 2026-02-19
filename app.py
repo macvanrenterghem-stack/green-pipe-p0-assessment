@@ -15,57 +15,207 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS for better styling
+# DoorDash Custom Styling
 st.markdown("""
 <style>
+    /* Import DoorDash-like fonts */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    /* Global Styles */
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    /* Main container background */
+    .main {
+        background-color: #FFFFFF;
+    }
+
+    /* Sidebar styling */
+    [data-testid="stSidebar"] {
+        background-color: #191919;
+    }
+    [data-testid="stSidebar"] .css-1d391kg, [data-testid="stSidebar"] * {
+        color: #FFFFFF !important;
+    }
+    [data-testid="stSidebar"] hr {
+        border-color: #3D3D3D;
+    }
+
+    /* Headers */
     .main-header {
         font-size: 2.5rem;
-        font-weight: bold;
-        color: #FF3008;
+        font-weight: 700;
+        color: #191919;
         margin-bottom: 0.5rem;
+        letter-spacing: -0.02em;
     }
     .sub-header {
         font-size: 1.2rem;
-        color: #666;
+        color: #6B6B6B;
         margin-bottom: 2rem;
+        font-weight: 400;
     }
-    .metric-card {
-        background-color: #f0f2f6;
-        padding: 1.5rem;
-        border-radius: 0.5rem;
-        margin-bottom: 1rem;
+
+    h1, h2, h3 {
+        font-weight: 700;
+        color: #191919;
+        letter-spacing: -0.02em;
     }
-    .success-badge {
-        background-color: #d4edda;
-        color: #155724;
-        padding: 0.5rem 1rem;
-        border-radius: 0.25rem;
-        font-weight: bold;
-        display: inline-block;
+
+    /* DoorDash Red accent */
+    .doordash-accent {
+        color: #FF3008;
     }
-    .fail-badge {
-        background-color: #f8d7da;
-        color: #721c24;
-        padding: 0.5rem 1rem;
-        border-radius: 0.25rem;
-        font-weight: bold;
-        display: inline-block;
+
+    /* Buttons - Primary (DoorDash Red) */
+    .stButton>button[kind="primary"],
+    .stButton>button[data-baseweb="button"][kind="primary"] {
+        background-color: #FF3008 !important;
+        color: white !important;
+        border: none !important;
+        border-radius: 1000px !important;
+        font-weight: 600 !important;
+        padding: 0.75rem 1.5rem !important;
+        transition: all 0.2s ease !important;
     }
-    .warning-badge {
-        background-color: #fff3cd;
-        color: #856404;
-        padding: 0.5rem 1rem;
-        border-radius: 0.25rem;
-        font-weight: bold;
-        display: inline-block;
+    .stButton>button[kind="primary"]:hover {
+        background-color: #E02900 !important;
+        box-shadow: 0 4px 12px rgba(255, 48, 8, 0.3) !important;
+        transform: translateY(-1px) !important;
     }
+
+    /* Buttons - Secondary */
     .stButton>button {
-        background-color: #FF3008;
-        color: white;
+        background-color: #FFFFFF !important;
+        color: #191919 !important;
+        border: 2px solid #E8E8E8 !important;
+        border-radius: 1000px !important;
+        font-weight: 600 !important;
+        padding: 0.75rem 1.5rem !important;
+        transition: all 0.2s ease !important;
     }
     .stButton>button:hover {
-        background-color: #E02900;
-        color: white;
+        border-color: #FF3008 !important;
+        color: #FF3008 !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+    }
+
+    /* Status Badges */
+    .success-badge {
+        background-color: #E7F6EC;
+        color: #108043;
+        padding: 0.5rem 1.5rem;
+        border-radius: 1000px;
+        font-weight: 700;
+        display: inline-block;
+        font-size: 1.1rem;
+    }
+    .fail-badge {
+        background-color: #FDECEB;
+        color: #E02900;
+        padding: 0.5rem 1.5rem;
+        border-radius: 1000px;
+        font-weight: 700;
+        display: inline-block;
+        font-size: 1.1rem;
+    }
+    .warning-badge {
+        background-color: #FFF4E5;
+        color: #DC6803;
+        padding: 0.5rem 1.5rem;
+        border-radius: 1000px;
+        font-weight: 700;
+        display: inline-block;
+        font-size: 1.1rem;
+    }
+
+    /* Metric cards */
+    [data-testid="stMetricValue"] {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #191919;
+    }
+    [data-testid="stMetricLabel"] {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #6B6B6B;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    /* Info boxes */
+    .stAlert {
+        border-radius: 12px;
+        border-left: 4px solid #FF3008;
+        font-weight: 500;
+    }
+
+    /* Dataframes */
+    .stDataFrame {
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Expanders */
+    .streamlit-expanderHeader {
+        font-weight: 600;
+        color: #191919;
+        background-color: #F7F7F7;
+        border-radius: 8px;
+    }
+
+    /* Progress indicators */
+    .stProgress > div > div > div > div {
+        background-color: #FF3008;
+    }
+
+    /* File uploader */
+    [data-testid="stFileUploader"] {
+        border: 2px dashed #E8E8E8;
+        border-radius: 12px;
+        padding: 2rem;
+        background-color: #FAFAFA;
+        transition: all 0.2s ease;
+    }
+    [data-testid="stFileUploader"]:hover {
+        border-color: #FF3008;
+        background-color: #FFF5F4;
+    }
+
+    /* Select boxes */
+    .stSelectbox > div > div {
+        border-radius: 8px;
+        border-color: #E8E8E8;
+    }
+
+    /* Text inputs */
+    .stTextInput > div > div > input {
+        border-radius: 8px;
+        border: 2px solid #E8E8E8;
+        padding: 0.75rem;
+        font-weight: 500;
+    }
+    .stTextInput > div > div > input:focus {
+        border-color: #FF3008;
+        box-shadow: 0 0 0 2px rgba(255, 48, 8, 0.1);
+    }
+
+    /* Cards */
+    .metric-card {
+        background-color: #FAFAFA;
+        padding: 1.5rem;
+        border-radius: 12px;
+        margin-bottom: 1rem;
+        border: 1px solid #E8E8E8;
+    }
+
+    /* Dividers */
+    hr {
+        border: none;
+        border-top: 1px solid #E8E8E8;
+        margin: 2rem 0;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -74,22 +224,32 @@ def main():
     """Main application home page"""
 
     # Sidebar navigation
-    st.sidebar.title(f"{config.APP_ICON} Navigation")
-    st.sidebar.markdown("---")
-    st.sidebar.info(
-        "**Welcome to the DoorDash Merchant Data Quality Assessment Tool!**\n\n"
-        "Use the navigation above to:\n"
-        "- **New Assessment**: Evaluate merchant data\n"
-        "- **Assessment History**: View past assessments\n"
-        "- **Manager Dashboard**: See team metrics"
-    )
+    st.sidebar.markdown(f"""
+    <div style='text-align: center; padding: 1rem 0; margin-bottom: 1rem;'>
+        <div style='font-size: 2.5rem; margin-bottom: 0.5rem;'>{config.APP_ICON}</div>
+        <div style='font-weight: 700; font-size: 1.1rem; color: #FFFFFF;'>Green Pipeline</div>
+        <div style='font-weight: 500; font-size: 0.9rem; color: #FF3008;'>Quality Assessment</div>
+    </div>
+    """, unsafe_allow_html=True)
 
     st.sidebar.markdown("---")
-    st.sidebar.caption(f"Version {config.VERSION}")
+    st.sidebar.markdown("""
+    <div style='padding: 0.5rem 0;'>
+        <p style='font-weight: 600; margin-bottom: 0.75rem; color: #FFFFFF;'>Quick Navigation</p>
+        <ul style='list-style: none; padding: 0; color: #CCCCCC;'>
+            <li style='margin-bottom: 0.5rem;'>📝 New Assessment</li>
+            <li style='margin-bottom: 0.5rem;'>📚 Assessment History</li>
+            <li style='margin-bottom: 0.5rem;'>📊 Manager Dashboard</li>
+        </ul>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.sidebar.markdown("---")
+    st.sidebar.caption(f"v{config.VERSION} • Built for DoorDash")
 
     # Main content
-    st.markdown('<div class="main-header">🏪 Merchant Data Quality Assessment</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Automated quality checks for DoorDash Green Pipeline eligibility</div>', unsafe_allow_html=True)
+    st.markdown('<div class="main-header">Merchant Data Quality Assessment</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Automated quality checks for <span class="doordash-accent">DoorDash Green Pipeline</span> eligibility</div>', unsafe_allow_html=True)
 
     # Welcome section
     col1, col2 = st.columns([2, 1])
@@ -185,7 +345,12 @@ def main():
 
     # Footer
     st.markdown("---")
-    st.caption("Built for DoorDash Green Pipeline Team • Powered by Streamlit")
+    st.markdown("""
+    <div style='text-align: center; padding: 2rem 0 1rem 0; color: #6B6B6B;'>
+        <p style='font-weight: 600; margin-bottom: 0.5rem;'>Built for DoorDash Green Pipeline Team</p>
+        <p style='font-size: 0.875rem;'>Powered by Streamlit • <span style='color: #FF3008;'>❤️</span> Made with Claude Code</p>
+    </div>
+    """, unsafe_allow_html=True)
 
 
 if __name__ == "__main__":

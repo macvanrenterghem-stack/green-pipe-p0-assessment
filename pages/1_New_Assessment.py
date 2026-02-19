@@ -24,6 +24,84 @@ st.set_page_config(
     layout="wide"
 )
 
+# Apply DoorDash styling
+st.markdown("""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    [data-testid="stSidebar"] {
+        background-color: #191919;
+    }
+
+    h1, h2, h3 {
+        font-weight: 700;
+        color: #191919;
+        letter-spacing: -0.02em;
+    }
+
+    .stButton>button[kind="primary"] {
+        background-color: #FF3008 !important;
+        color: white !important;
+        border: none !important;
+        border-radius: 1000px !important;
+        font-weight: 600 !important;
+        padding: 0.75rem 1.5rem !important;
+    }
+    .stButton>button[kind="primary"]:hover {
+        background-color: #E02900 !important;
+        box-shadow: 0 4px 12px rgba(255, 48, 8, 0.3) !important;
+    }
+
+    .stButton>button {
+        background-color: #FFFFFF !important;
+        color: #191919 !important;
+        border: 2px solid #E8E8E8 !important;
+        border-radius: 1000px !important;
+        font-weight: 600 !important;
+        padding: 0.75rem 1.5rem !important;
+    }
+    .stButton>button:hover {
+        border-color: #FF3008 !important;
+        color: #FF3008 !important;
+    }
+
+    .success-badge {
+        background-color: #E7F6EC;
+        color: #108043;
+        padding: 0.75rem 2rem;
+        border-radius: 1000px;
+        font-weight: 700;
+        display: inline-block;
+        font-size: 1.2rem;
+        margin: 1rem 0;
+    }
+    .fail-badge {
+        background-color: #FDECEB;
+        color: #E02900;
+        padding: 0.75rem 2rem;
+        border-radius: 1000px;
+        font-weight: 700;
+        display: inline-block;
+        font-size: 1.2rem;
+        margin: 1rem 0;
+    }
+    .warning-badge {
+        background-color: #FFF4E5;
+        color: #DC6803;
+        padding: 0.75rem 2rem;
+        border-radius: 1000px;
+        font-weight: 700;
+        display: inline-block;
+        font-size: 1.2rem;
+        margin: 1rem 0;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 # Initialize database
 db = AssessmentDatabase()
 

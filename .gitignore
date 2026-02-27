@@ -4,39 +4,14 @@ __pycache__/
 *$py.class
 *.so
 .Python
-venv/
-env/
-ENV/
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
+dist/
+build/
 
-# Virtual environments
+# Virtual Environment
 venv/
-ENV/
 env/
-
-# Environment variables
-.env
-
-# Database
-*.db
-*.db-journal
-
-# Streamlit
-.streamlit/secrets.toml
+ENV/
 
 # IDE
 .vscode/
@@ -49,15 +24,24 @@ env/
 .DS_Store
 Thumbs.db
 
+# Environment variables
+.env
+
+# Database (ephemeral - don't commit)
+data/assessments.db
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+
+# Uploaded merchant files (don't commit)
+data/*.csv
+!data/Green Pipe Attribute SOT.xlsx
+
 # Logs
 *.log
-
-# Test coverage
-.coverage
-htmlcov/
-.pytest_cache/
+streamlit.log
 
 # Temporary files
 *.tmp
 *.bak
-*.swp
+*.cache

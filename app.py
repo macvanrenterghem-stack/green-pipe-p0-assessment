@@ -65,13 +65,13 @@ st.markdown("""
 
     /* DoorDash Red accent */
     .doordash-accent {
-        color: #FF3008;
+        color: #eb1700;
     }
 
     /* Buttons - Primary (DoorDash Red) */
     .stButton>button[kind="primary"],
     .stButton>button[data-baseweb="button"][kind="primary"] {
-        background-color: #FF3008 !important;
+        background-color: #eb1700 !important;
         color: white !important;
         border: none !important;
         border-radius: 1000px !important;
@@ -80,9 +80,13 @@ st.markdown("""
         transition: all 0.2s ease !important;
     }
     .stButton>button[kind="primary"]:hover {
-        background-color: #E02900 !important;
-        box-shadow: 0 4px 12px rgba(255, 48, 8, 0.3) !important;
+        background-color: #d91400 !important;
+        box-shadow: 0 4px 12px rgba(235, 23, 0, 0.3) !important;
         transform: translateY(-1px) !important;
+    }
+    .stButton>button[kind="primary"]:active {
+        background-color: #b71000 !important;
+        transform: scale(0.98) !important;
     }
 
     /* Buttons - Secondary */
@@ -96,15 +100,15 @@ st.markdown("""
         transition: all 0.2s ease !important;
     }
     .stButton>button:hover {
-        border-color: #FF3008 !important;
-        color: #FF3008 !important;
+        border-color: #eb1700 !important;
+        color: #eb1700 !important;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
     }
 
     /* Status Badges */
     .success-badge {
-        background-color: #E7F6EC;
-        color: #108043;
+        background-color: #e6f4ea;
+        color: #00832d;
         padding: 0.5rem 1.5rem;
         border-radius: 1000px;
         font-weight: 700;
@@ -112,8 +116,8 @@ st.markdown("""
         font-size: 1.1rem;
     }
     .fail-badge {
-        background-color: #FDECEB;
-        color: #E02900;
+        background-color: #fce8e6;
+        color: #eb1700;
         padding: 0.5rem 1.5rem;
         border-radius: 1000px;
         font-weight: 700;
@@ -121,8 +125,8 @@ st.markdown("""
         font-size: 1.1rem;
     }
     .warning-badge {
-        background-color: #FFF4E5;
-        color: #DC6803;
+        background-color: #fef7e0;
+        color: #d49400;
         padding: 0.5rem 1.5rem;
         border-radius: 1000px;
         font-weight: 700;
@@ -147,7 +151,7 @@ st.markdown("""
     /* Info boxes */
     .stAlert {
         border-radius: 12px;
-        border-left: 4px solid #FF3008;
+        border-left: 4px solid #eb1700;
         font-weight: 500;
     }
 
@@ -168,7 +172,7 @@ st.markdown("""
 
     /* Progress indicators */
     .stProgress > div > div > div > div {
-        background-color: #FF3008;
+        background-color: #eb1700;
     }
 
     /* File uploader */
@@ -180,7 +184,7 @@ st.markdown("""
         transition: all 0.2s ease;
     }
     [data-testid="stFileUploader"]:hover {
-        border-color: #FF3008;
+        border-color: #eb1700;
         background-color: #FFF5F4;
     }
 
@@ -198,8 +202,8 @@ st.markdown("""
         font-weight: 500;
     }
     .stTextInput > div > div > input:focus {
-        border-color: #FF3008;
-        box-shadow: 0 0 0 2px rgba(255, 48, 8, 0.1);
+        border-color: #eb1700;
+        box-shadow: 0 0 0 2px rgba(235, 23, 0, 0.1);
     }
 
     /* Cards */
@@ -228,7 +232,7 @@ def main():
     <div style='text-align: center; padding: 1rem 0; margin-bottom: 1rem;'>
         <div style='font-size: 2.5rem; margin-bottom: 0.5rem;'>{config.APP_ICON}</div>
         <div style='font-weight: 700; font-size: 1.1rem; color: #FFFFFF;'>Green Pipeline</div>
-        <div style='font-weight: 500; font-size: 0.9rem; color: #FF3008;'>Quality Assessment</div>
+        <div style='font-weight: 500; font-size: 0.9rem; color: #eb1700;'>Quality Assessment</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -238,6 +242,7 @@ def main():
         <p style='font-weight: 600; margin-bottom: 0.75rem; color: #FFFFFF;'>Quick Navigation</p>
         <ul style='list-style: none; padding: 0; color: #CCCCCC;'>
             <li style='margin-bottom: 0.5rem;'>📝 New Assessment</li>
+            <li style='margin-bottom: 0.5rem;'>🗺️ Attribute Mapping</li>
             <li style='margin-bottom: 0.5rem;'>📚 Assessment History</li>
             <li style='margin-bottom: 0.5rem;'>📊 Manager Dashboard</li>
         </ul>
@@ -263,7 +268,7 @@ def main():
 
         **What you can do:**
         - ✅ Upload merchant catalog CSV files
-        - ✅ Map merchant columns to DoorDash fields
+        - ✅ Map merchant columns to Green Pipe attributes (P0/P1)
         - ✅ Run automated quality assessments
         - ✅ Download detailed Excel reports
         - ✅ Track assessment history
@@ -348,7 +353,7 @@ def main():
     st.markdown("""
     <div style='text-align: center; padding: 2rem 0 1rem 0; color: #6B6B6B;'>
         <p style='font-weight: 600; margin-bottom: 0.5rem;'>Built for DoorDash Green Pipeline Team</p>
-        <p style='font-size: 0.875rem;'>Powered by Streamlit • <span style='color: #FF3008;'>❤️</span> Made with Claude Code</p>
+        <p style='font-size: 0.875rem;'>Powered by Streamlit • <span style='color: #eb1700;'>❤️</span> Made with Claude Code</p>
     </div>
     """, unsafe_allow_html=True)
 

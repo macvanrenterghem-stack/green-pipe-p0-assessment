@@ -1,224 +1,180 @@
-# DoorDash Merchant Data Quality Assessment Tool
+# Green Pipe P0 Attribute Assessment Tool
 
-An automated quality assessment application for evaluating merchant catalog data eligibility for DoorDash's Green Pipeline.
+A Streamlit web application for assessing merchant data quality against Green Pipeline P0 attribute requirements.
 
-## Overview
+## 🎯 Purpose
 
-This Streamlit application automates the manual process currently done via Excel spreadsheets. It allows EPMs to:
-- Upload merchant catalog CSV files
-- Map merchant columns to DoorDash fields
-- Run automated quality assessments
-- Receive actionable feedback on data issues
-- Download formatted Excel reports
+This tool helps EPMs and retail teams:
+- Select merchant product category
+- Map P0 (required) attributes to merchant data columns
+- Validate P0 attribute coverage
+- Get clear pass/fail feedback for pipeline readiness
+- Export assessment reports (JSON/CSV)
 
-## Features
+## 🚀 Features
 
-- **Automated Validation**: 12+ quality checks based on DoorDash standards
-- **Interactive Column Mapping**: Smart suggestions for mapping merchant data
-- **Detailed Reporting**: Excel reports matching current assessment format
-- **Assessment History**: Track all past assessments with search/filter
-- **Manager Dashboard**: Overview metrics and team performance
-- **Email Notifications**: Alert manager of new assessments (optional)
+- **Category-Driven Validation** - P0 requirements based on 23 product categories
+- **Interactive Mapping** - Easy dropdown interface for column mapping
+- **Real-Time Feedback** - Instant coverage calculation and status
+- **Pipeline Failure Prevention** - Clear warnings for unmapped or low-coverage P0s
+- **Export Options** - Download reports in JSON or CSV format
+- **Session-Based** - Results auto-clear when browser closes
 
-## Quick Start
+## 📊 How It Works
 
-### 1. Installation
+### 5-Step Assessment Process
+
+1. **Merchant Info** - Enter merchant details and EPM contact
+2. **Upload CSV** - Upload merchant catalog file
+3. **Select Category** - Choose from 23 categories (Bakery, Alcohol, etc.)
+4. **Map P0 Attributes** - Map each required P0 attribute to merchant columns
+5. **View Results** - See pass/fail status with detailed coverage metrics
+
+### Coverage Thresholds
+
+| Coverage | Status | Impact |
+|----------|--------|--------|
+| 100% | ✅ PASS | Ready for pipeline |
+| 80-99% | ⚠️ WARNING | May work but risky |
+| <80% | ❌ FAIL | Pipeline will fail |
+| Unmapped | ❌ FAIL | Critical - must fix |
+
+## 🗂️ Data Source
+
+All P0 requirements come from:
+- **File:** `data/Green Pipe Attribute SOT.xlsx`
+- **Tab:** "P0A SOT by Category"
+- **Updates:** P0s automatically sync with SOT
+
+## 🛠️ Tech Stack
+
+- **Framework:** Streamlit
+- **Language:** Python 3.9+
+- **Database:** SQLite (ephemeral/session-only)
+- **Dependencies:** See `requirements.txt`
+
+## 📁 Project Structure
+
+```
+merchant-quality-assessment/
+├── app.py                          # Main Streamlit app (home page)
+├── pages/
+│   ├── 1_New_Assessment.py         # P0 assessment workflow
+│   └── 2_Attribute_Mapping.py      # Standalone mapping tool (P0 + P1)
+├── core/
+│   ├── csv_processor.py            # CSV handling utilities
+│   ├── database.py                 # SQLite database operations
+│   └── models.py                   # Data models (Pydantic)
+├── utils/
+│   └── attribute_loader.py         # Loads P0/P1 from Excel SOT
+├── data/
+│   └── Green Pipe Attribute SOT.xlsx  # Source of truth for attributes
+├── .streamlit/
+│   └── config.toml                 # App configuration (theme, etc.)
+├── requirements.txt                # Python dependencies
+└── DEPLOYMENT_GUIDE.md             # Full deployment instructions
+```
+
+## 🚀 Local Development
+
+### Setup
 
 ```bash
-# Navigate to project directory
-cd "/Users/mac.vanrenterghem/Desktop/GP Asessments /merchant-quality-assessment"
+# Clone repository
+git clone https://github.com/YOUR-USERNAME/green-pipe-p0-assessment.git
+cd green-pipe-p0-assessment
 
 # Create virtual environment
 python3 -m venv venv
-
-# Activate virtual environment
-source venv/bin/activate  # On Mac/Linux
-# or
-venv\Scripts\activate  # On Windows
+source venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
 ```
 
-### 2. Configuration (Optional)
-
-```bash
-# Copy environment template
-cp .env.template .env
-
-# Edit .env with your settings (optional - for email notifications)
-```
-
-### 3. Run the Application
+### Run Locally
 
 ```bash
 streamlit run app.py
 ```
 
-The app will open in your browser at `http://localhost:8501`
+App opens at `http://localhost:8501`
 
-## Project Structure
+## ☁️ Deployment
 
-```
-merchant-quality-assessment/
-├── app.py                          # Main Streamlit application
-├── config.py                       # Configuration and constants
-├── requirements.txt                # Python dependencies
-│
-├── core/
-│   ├── database.py                 # SQLite database operations
-│   ├── models.py                   # Pydantic data models
-│   └── csv_processor.py            # CSV reading/validation
-│
-├── validators/
-│   ├── base_validator.py           # Abstract validator class
-│   ├── required_validators.py      # 100% coverage validators
-│   ├── standard_validators.py      # 80% coverage validators
-│   ├── vertical_validators.py      # Vertical-specific validators
-│   └── validation_engine.py        # Orchestrates all validations
-│
-├── mappers/
-│   └── column_mapper.py            # Column mapping logic
-│
-├── reports/
-│   └── excel_generator.py          # Excel report generation
-│
-├── notifications/
-│   └── email_notifier.py           # Email notifications
-│
-├── utils/
-│   ├── url_validator.py            # URL validation
-│   ├── upc_validator.py            # UPC format validation
-│   └── category_lookup.py          # DoorDash taxonomy
-│
-├── data/
-│   ├── assessments.db              # SQLite database
-│   ├── doordash_taxonomy.csv       # Valid categories
-│   └── restricted_categories.csv   # Prohibited items
-│
-└── pages/
-    ├── 1_New_Assessment.py         # New assessment workflow
-    ├── 2_Assessment_History.py     # View past assessments
-    └── 3_Manager_Dashboard.py      # Manager overview
-```
+Deployed on **Streamlit Cloud** (free tier).
 
-## Validation Rules
+**Live App:** `https://YOUR-APP-NAME.streamlit.app`
 
-### Required - 100% Coverage (FAIL if under)
-1. **MSID** - No duplicates, no blanks
-2. **Item Name** - No duplicates, no blanks
+See [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) for full deployment instructions.
 
-### Required - 80% Coverage (FAIL if under)
-3. **UPC** - Valid format, no defaults
-4. **Photo URL** - Valid URL format
-5. **Brand** - No "default_brand"
-6. **Size** - Valid format
-7. **Unit of Measure** - Valid units (oz, lb, ml, etc.)
-8. **L1 Category** - Must match DoorDash taxonomy
+### Quick Deploy
 
-### Required - Binary Checks (FAIL if violated)
-9. **IS_ALCOHOL** - Age-restricted items marked
-10. **Restricted Categories** - No prohibited items
+1. Push code to GitHub
+2. Connect repository on Streamlit Cloud
+3. Deploy! (takes 2-3 minutes)
 
-### Vertical-Specific (Beauty, Shoes, Paint - 80%)
-11. **Product Group** - Groups variants correctly
-12. **Variant** - Describes variation
-
-### Nice to Have (WARNING only)
-13. **Auxiliary Photo URLs**
-14. **Product Details**
-
-## User Guide
+## 📝 Usage
 
 ### For EPMs
 
-1. **Navigate to "New Assessment"**
-2. **Enter Merchant Information**
-   - Merchant name and ID
-   - Select integration type (Flat-file, API, Provider)
-   - Select vertical (Beauty, Shoes, etc.)
-   - Your name and email
-3. **Upload CSV File**
-   - Drag and drop or browse
-   - Preview first 100 rows
-4. **Map Columns**
-   - Match merchant columns to DoorDash fields
-   - Required fields are highlighted
-   - System suggests mappings
-5. **Run Assessment**
-   - Wait for validation to complete
-   - Progress bar shows real-time status
-6. **View Results**
-   - See overall PASS/FAIL/NEEDS_REVIEW status
-   - Review detailed validation results
-   - Download Excel report
-   - Share with merchant
+1. **Access the app** - Click the shared link
+2. **Run assessment** - Follow 5-step workflow
+3. **Review results** - See which P0s pass/fail
+4. **Export report** - Download JSON or CSV
+5. **Work with merchant** - Fix critical issues before pipeline submission
 
 ### For Managers
 
-1. **Dashboard**: View key metrics and trends
-2. **Assessment History**: Search and filter all assessments
-3. **Email Notifications**: Receive alerts for new assessments
+- Monitor assessment completion (10+ per month)
+- Review common P0 gaps across merchants
+- Track data quality improvements
 
-## Development
-
-### Running Tests
+## 🔄 Making Updates
 
 ```bash
-# Run validation tests
-python -m pytest tests/
+# Make changes locally
+# Test: streamlit run app.py
 
-# Test with sample data
-python -m pytest tests/test_validators.py -v
+# Push to GitHub
+git add .
+git commit -m "Description of changes"
+git push
+
+# Streamlit auto-deploys in 2-3 minutes
 ```
 
-### Database Schema
+## 📚 Documentation
 
-**assessments** - Stores assessment metadata
-**column_mappings** - Records column mappings used
-**validation_results** - Detailed validation results per attribute
-**data_quality_issues** - Specific examples of problematic data
+- **DEPLOYMENT_GUIDE.md** - How to deploy to Streamlit Cloud
+- **README_P0_ASSESSMENT.md** - Technical documentation
+- **QUICKSTART.md** - Quick start guide for users
+- **WORKFLOW_DIAGRAM.md** - Visual workflow explanation
 
-### Adding New Validators
+## 🔒 Security
 
-1. Create validator class in appropriate file (required_validators.py, standard_validators.py, etc.)
-2. Inherit from `BaseValidator`
-3. Implement `validate()` method
-4. Register in `validation_engine.py`
+- **Session-based** - No permanent data storage (by design)
+- **Ephemeral database** - Resets on deployment
+- **No sensitive data** - Merchant CSVs not stored
+- **Private repo** - Code and Excel SOT only visible to authorized users
+- **Access control** - Can restrict to `@doordash.com` emails (optional)
 
-## Deployment
+## 🐛 Known Issues
 
-### Streamlit Cloud (Recommended)
+None currently! 🎉
 
-1. Push code to GitHub
-2. Sign up at [share.streamlit.io](https://share.streamlit.io)
-3. Connect repository
-4. Configure secrets in dashboard
-5. Deploy
+## 📈 Future Enhancements
 
-### Local/Internal Server
+- [ ] Auto-suggest column mappings based on name similarity
+- [ ] Data type validation (String, ENUM, etc.)
+- [ ] Batch assessment for multiple merchants
+- [ ] Historical comparison across assessments
+- [ ] Email notifications for completed assessments
 
-```bash
-# Using Docker
-docker build -t merchant-assessment .
-docker run -p 8501:8501 merchant-assessment
-```
+## 👥 Team
 
-## Support
-
-For issues or questions:
-- Check the plan file: `.claude/plans/iridescent-frolicking-papert.md`
-- Review validation rules in the DoorDash Assessment Excel template
-- Contact the development team
-
-## Version History
-
-**v1.0.0** - Initial MVP Release
-- Core validation engine
-- Streamlit UI with New Assessment workflow
-- Excel report generation
-- SQLite database for history
+Built for DoorDash Green Pipeline Team
 
 ---
 
-Built with ❤️ for DoorDash Green Pipeline Team
+**Need help?** See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) or contact the team.

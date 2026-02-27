@@ -30,7 +30,7 @@ git init
 git add .
 
 # Commit
-git commit -m "Initial commit: P0 Assessment Tool"
+git commit -m "Initial commit: GP Assessment Tool"
 
 # Now create a repository on GitHub...
 ```

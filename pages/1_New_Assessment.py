@@ -622,7 +622,7 @@ def render_step_4_view_results():
     st.markdown("---")
     st.markdown("### 💾 Export Results")
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
 
     with col1:
         # Download JSON
@@ -646,8 +646,226 @@ def render_step_4_view_results():
                 mime="text/csv"
             )
 
+    # Navigation
+    st.markdown("---")
+    col1, col2, col3 = st.columns([1, 3, 1])
+    with col1:
+        if st.button("⬅️ Back", use_container_width=True):
+            st.session_state.step = 3
+            st.rerun()
+    with col2:
+        if st.button("Next: Item Name Quality ➡️", use_container_width=True, type="primary"):
+            st.session_state.step = 5
+            st.rerun()
     with col3:
-        if st.button("🔄 New Assessment", use_container_width=True, type="primary"):
+        if st.button("🔄 New Assessment", use_container_width=True):
+            reset_assessment()
+            st.rerun()
+
+
+def render_step_5_item_name_quality():
+    """Step 5: Item Name Quality Analysis"""
+    st.header("Step 5: Item Name Quality")
+
+    st.markdown("""
+    This step analyzes whether attribute values (Brand, Variant, Size) are embedded
+    in your item names, or kept in separate columns. This determines the uniqueness
+    key for duplicate detection in Step 6.
+    """)
+
+    df = st.session_state.uploaded_df
+    mappings = st.session_state.p0_mappings
+
+    # Check which attributes are mapped
+    item_name_col = mappings.get("Item Name")
+    brand_col = mappings.get("Brand")
+    variant_col = mappings.get("Variant")
+    size_col = mappings.get("Size")
+
+    def is_mapped(col):
+        return col and col != MISSING_SENTINEL and col in df.columns
+
+    if not is_mapped(item_name_col):
+        st.markdown("""
+        <div class="warning-box">
+            <strong>⚠️ Item Name not mapped</strong><br>
+            Cannot analyze item name quality without Item Name column.
+        </div>
+        """, unsafe_allow_html=True)
+        col1, _ = st.columns([1, 4])
+        with col1:
+            if st.button("⬅️ Back", use_container_width=True):
+                st.session_state.step = 4
+                st.rerun()
+        return
+
+    st.markdown("---")
+
+    # Analyze attribute embedding
+    st.markdown("### 🔍 Attribute Embedding Analysis")
+
+    def analyze_embedding(attribute_name, attribute_col):
+        """Check if attribute values appear embedded in item names"""
+        if not is_mapped(attribute_col):
+            return {
+                "embedded": False,
+                "in_formula": False,
+                "reason": "Attribute not mapped",
+                "sample_count": 0,
+                "total_count": 0,
+            }
+
+        # Sample first 100 rows with usable values
+        def is_usable(val):
+            if pd.isna(val):
+                return False
+            s = str(val).strip()
+            if s == "" or s.lower() in ("n/a", "none"):
+                return False
+            if s.lower().startswith("default_"):
+                return False
+            return True
+
+        sample_df = df[[item_name_col, attribute_col]].copy()
+        sample_df = sample_df[sample_df[attribute_col].apply(is_usable)].head(100)
+
+        if len(sample_df) == 0:
+            return {
+                "embedded": False,
+                "in_formula": False,
+                "reason": "No usable values found",
+                "sample_count": 0,
+                "total_count": 0,
+            }
+
+        # Count how many attribute values appear in item names
+        embedded_count = 0
+        for _, row in sample_df.iterrows():
+            item_name = str(row[item_name_col]).lower()
+            attr_value = str(row[attribute_col]).strip()
+
+            if attr_value.lower() in item_name:
+                embedded_count += 1
+
+        total_count = len(sample_df)
+        embedded_pct = embedded_count / total_count if total_count > 0 else 0
+
+        # If >50% of values are found in item names, consider it embedded
+        is_embedded = embedded_pct > 0.5
+
+        return {
+            "embedded": is_embedded,
+            "in_formula": is_embedded,  # Use in uniqueness formula
+            "reason": f"{embedded_count}/{total_count} ({embedded_pct*100:.0f}%) values found in item names",
+            "sample_count": embedded_count,
+            "total_count": total_count,
+        }
+
+    # Analyze each attribute
+    brand_analysis = analyze_embedding("Brand", brand_col)
+    variant_analysis = analyze_embedding("Variant", variant_col)
+    size_analysis = analyze_embedding("Size", size_col)
+
+    # Display results
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.markdown("#### 🏷️ Brand")
+        if brand_analysis["embedded"]:
+            st.markdown('<div style="background-color:#fef7e0;padding:1rem;border-radius:8px;"><strong>✅ EMBEDDED</strong><br>Brand values found in item names</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div style="background-color:#e6f4ea;padding:1rem;border-radius:8px;"><strong>📍 SEPARATE</strong><br>Brand kept in separate column</div>', unsafe_allow_html=True)
+        st.caption(brand_analysis["reason"])
+
+    with col2:
+        st.markdown("#### 🎨 Variant")
+        if variant_analysis["embedded"]:
+            st.markdown('<div style="background-color:#fef7e0;padding:1rem;border-radius:8px;"><strong>✅ EMBEDDED</strong><br>Variant values found in item names</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div style="background-color:#e6f4ea;padding:1rem;border-radius:8px;"><strong>📍 SEPARATE</strong><br>Variant kept in separate column</div>', unsafe_allow_html=True)
+        st.caption(variant_analysis["reason"])
+
+    with col3:
+        st.markdown("#### 📏 Size")
+        if size_analysis["embedded"]:
+            st.markdown('<div style="background-color:#fef7e0;padding:1rem;border-radius:8px;"><strong>✅ EMBEDDED</strong><br>Size values found in item names</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div style="background-color:#e6f4ea;padding:1rem;border-radius:8px;"><strong>📍 SEPARATE</strong><br>Size kept in separate column</div>', unsafe_allow_html=True)
+        st.caption(size_analysis["reason"])
+
+    st.markdown("---")
+
+    # Uniqueness formula explanation
+    st.markdown("### 🔑 Uniqueness Formula for Duplicate Detection")
+
+    key_parts = ["Item Name (normalized)"]
+    if brand_analysis["in_formula"]:
+        key_parts.append("Brand")
+    if variant_analysis["in_formula"]:
+        key_parts.append("Variant")
+    if size_analysis["in_formula"]:
+        key_parts.append("Size")
+
+    st.markdown(
+        "**Uniqueness Key:** " + " **+** ".join([f"`{p}`" for p in key_parts])
+    )
+
+    if brand_analysis["in_formula"] or variant_analysis["in_formula"] or size_analysis["in_formula"]:
+        st.info(
+            "✨ **Embedded attributes will be stripped from item names** during normalization "
+            "to ensure fair comparison. For example, 'Nike Air Max (Black)' will be normalized "
+            "to 'Nike Air Max' before checking for duplicates."
+        )
+    else:
+        st.info(
+            "📍 **All attributes are separate** - item names will be compared as-is. "
+            "Make sure item names don't contain redundant attribute information."
+        )
+
+    # Store results
+    st.session_state.item_name_quality = {
+        "brand_in_formula": brand_analysis["in_formula"],
+        "variant_in_formula": variant_analysis["in_formula"],
+        "size_in_formula": size_analysis["in_formula"],
+        "brand_analysis": brand_analysis,
+        "variant_analysis": variant_analysis,
+        "size_analysis": size_analysis,
+    }
+
+    # Store mappings in dd_mappings for Step 6
+    st.session_state.dd_mappings = mappings.copy()
+
+    # Navigation
+    st.markdown("---")
+    col1, col2, col3 = st.columns([1, 3, 1])
+    with col1:
+        if st.button("⬅️ Back", use_container_width=True):
+            st.session_state.step = 4
+            st.rerun()
+    with col2:
+        if st.button("Next: Duplicate Detection ➡️", use_container_width=True, type="primary"):
+            # Run duplicate detection
+            qc = st.session_state.item_name_quality
+
+            if is_mapped(item_name_col):
+                st.session_state.dupe_results = CSVProcessor.detect_true_duplicates(
+                    df=df,
+                    item_name_col=item_name_col,
+                    brand_col=brand_col if is_mapped(brand_col) else None,
+                    variant_col=variant_col if is_mapped(variant_col) else None,
+                    size_col=size_col if is_mapped(size_col) else None,
+                    msid_col=mappings.get("MSID") if is_mapped(mappings.get("MSID")) else None,
+                    brand_in_formula=qc.get("brand_in_formula", False),
+                    variant_in_formula=qc.get("variant_in_formula", False),
+                    size_in_formula=qc.get("size_in_formula", False),
+                )
+            else:
+                st.session_state.dupe_results = None
+
+            st.session_state.step = 6
+            st.rerun()
+    with col3:
+        if st.button("🔄 New Assessment", use_container_width=True):
             reset_assessment()
             st.rerun()
 

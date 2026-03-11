@@ -318,3 +318,156 @@ class CSVProcessor:
             'coverage_pct': float(coverage_pct),
             'duplicate_count': int(duplicate_count)
         }
+
+    @staticmethod
+    def detect_true_duplicates(
+        df: pd.DataFrame,
+        item_name_col: str,
+        brand_col: str = None,
+        variant_col: str = None,
+        size_col: str = None,
+        msid_col: str = None,
+        brand_in_formula: bool = False,
+        variant_in_formula: bool = False,
+        size_in_formula: bool = False,
+    ) -> dict:
+        """
+        Detects true duplicate SKUs by comparing a normalized uniqueness key.
+
+        The uniqueness key is: normalized_item_name + variant_value + size_value
+
+        normalized_item_name is the raw item name with any embedded attribute
+        values stripped out (since some SKUs embed color/size in the name and
+        others don't — we need to compare apples to apples).
+
+        Stripping logic:
+          - For each formula attribute (brand, variant, size) where this SKU
+            has a usable value, remove that value from the item name
+            (case-insensitive)
+          - Strip trailing parenthetical content e.g. "(Black)" or "(Size 8)"
+          - Collapse extra whitespace, commas, and punctuation artifacts
+          - Lowercase and strip for comparison only (display keeps original)
+
+        Key construction:
+          - Always includes normalized_item_name
+          - Includes variant column value if variant_in_formula (null → "__NULL__")
+          - Includes size column value if size_in_formula (null → "__NULL__")
+          - Includes brand column value if brand_in_formula (null → "__NULL__")
+
+        Two SKUs with the same key are true duplicates.
+        SKUs where item name is blank/null are excluded from dupe detection.
+        """
+        import re
+
+        def is_usable(val):
+            if pd.isna(val):
+                return False
+            s = str(val).strip()
+            if s == "" or s.lower() in ("n/a", "none"):
+                return False
+            if s.lower().startswith("default_"):
+                return False
+            return True
+
+        def normalize_name(name, brand_val, variant_val, size_val):
+            """
+            Strip embedded attribute values from item name for comparison.
+            Returns lowercased, whitespace-collapsed string.
+            """
+            n = str(name).strip()
+
+            # Strip trailing parenthetical content
+            n = re.sub(r'\s*\([^)]*\)\s*', '', n)
+
+            # Strip each attribute value if usable (case-insensitive)
+            for val in [brand_val, variant_val, size_val]:
+                if val and is_usable(val):
+                    escaped = re.escape(str(val).strip())
+                    n = re.sub(escaped, '', n, flags=re.IGNORECASE)
+
+            # Clean up punctuation artifacts and collapse whitespace
+            n = re.sub(r'[,\-/]+\s*', '', n)   # trailing punctuation
+            n = re.sub(r'^\s*[,\-/]+', '', n)    # leading punctuation
+            n = re.sub(r'\s{2,}', ' ', n)         # multiple spaces
+            return n.strip().lower()
+
+        def key_val(val):
+            """Return the value for keying, or __NULL__ if not usable."""
+            return str(val).strip().lower() if is_usable(val) else "__NULL__"
+
+        # Filter to rows with usable item names
+        mask = df[item_name_col].apply(is_usable)
+        working = df[mask].copy()
+        total_skus = len(working)
+
+        if total_skus == 0:
+            return {
+                "total_skus": 0,
+                "duplicate_skus": 0,
+                "duplicate_groups": 0,
+                "duplicate_pct": 0.0,
+                "groups": [],
+            }
+
+        # Build uniqueness key for each SKU
+        keys = []
+        for _, row in working.iterrows():
+            b_val = row[brand_col]   if brand_col   and brand_col   in working.columns else None
+            v_val = row[variant_col] if variant_col and variant_col in working.columns else None
+            s_val = row[size_col]    if size_col    and size_col    in working.columns else None
+            msid  = str(row[msid_col]).strip() if msid_col and msid_col in working.columns else "N/A"
+
+            norm_name = normalize_name(
+                row[item_name_col],
+                b_val if brand_in_formula else None,
+                v_val if variant_in_formula else None,
+                s_val if size_in_formula else None,
+            )
+
+            key_parts = [norm_name]
+            if brand_in_formula:
+                key_parts.append(f"brand={key_val(b_val)}")
+            if variant_in_formula:
+                key_parts.append(f"variant={key_val(v_val)}")
+            if size_in_formula:
+                key_parts.append(f"size={key_val(s_val)}")
+
+            composite_key = " | ".join(key_parts)
+
+            keys.append({
+                "msid":           msid,
+                "item_name":      str(row[item_name_col]).strip(),
+                "brand_value":    str(b_val).strip() if is_usable(b_val) else "",
+                "variant_value":  str(v_val).strip() if is_usable(v_val) else "",
+                "size_value":     str(s_val).strip() if is_usable(s_val) else "",
+                "composite_key":  composite_key,
+                "normalized_name": norm_name,
+            })
+
+        keys_df = pd.DataFrame(keys)
+
+        # Find groups with more than 1 SKU sharing the same key
+        group_counts = keys_df.groupby("composite_key").size()
+        dupe_keys = group_counts[group_counts > 1].index
+
+        groups = []
+        for key in dupe_keys:
+            group_rows = keys_df[keys_df["composite_key"] == key].to_dict("records")
+            groups.append({
+                "composite_key": key,
+                "sku_count": len(group_rows),
+                "skus": group_rows,
+            })
+
+        # Sort by group size descending so worst offenders appear first
+        groups.sort(key=lambda g: g["sku_count"], reverse=True)
+
+        duplicate_skus = sum(g["sku_count"] for g in groups)
+
+        return {
+            "total_skus":      total_skus,
+            "duplicate_skus":  duplicate_skus,
+            "duplicate_groups": len(groups),
+            "duplicate_pct":   duplicate_skus / total_skus if total_skus > 0 else 0.0,
+            "groups":          groups,
+        }

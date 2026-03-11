@@ -106,6 +106,9 @@ except FileNotFoundError:
     st.info("Please ensure the Excel file is in the 'data' folder.")
     st.stop()
 
+# Missing value sentinel
+MISSING_SENTINEL = "— Missing (Mx does not have this) —"
+
 # Fixed DoorDash attributes (hardcoded)
 DD_ATTRIBUTES = [
     {"key": "MSID",          "label": "MSID (Merchant Supplied ID)",  "required": True,  "threshold": 100},
@@ -132,14 +135,21 @@ if 'p0_mappings' not in st.session_state:
     st.session_state.p0_mappings = {}
 if 'assessment_results' not in st.session_state:
     st.session_state.assessment_results = None
+if 'item_name_quality' not in st.session_state:
+    st.session_state.item_name_quality = None
+if 'dd_mappings' not in st.session_state:
+    st.session_state.dd_mappings = {}
+if 'dupe_results' not in st.session_state:
+    st.session_state.dupe_results = None
 
 
 def reset_assessment():
     """Reset the assessment workflow"""
     for key in ['step', 'merchant_data', 'uploaded_df',
-                'p0_mappings', 'assessment_results']:
+                'p0_mappings', 'assessment_results', 'item_name_quality',
+                'dd_mappings', 'dupe_results']:
         if key in st.session_state:
-            st.session_state[key] = 1 if key == 'step' else (None if key != 'p0_mappings' else {})
+            st.session_state[key] = 1 if key == 'step' else (None if key not in ['p0_mappings', 'dd_mappings'] else {})
 
 
 def main():
@@ -151,10 +161,12 @@ def main():
         "Merchant Info",
         "Upload File",
         "Map Attributes",
-        "View Results"
+        "Coverage Results",
+        "Item Name Quality",
+        "Duplicate Detection"
     ]
     current_step = st.session_state.step
-    cols = st.columns(4)
+    cols = st.columns(6)
     for idx, (col, label) in enumerate(zip(cols, progress_labels), 1):
         with col:
             if idx < current_step:
@@ -175,6 +187,10 @@ def main():
         render_step_3_map_attributes()
     elif current_step == 4:
         render_step_4_view_results()
+    elif current_step == 5:
+        render_step_5_item_name_quality()
+    elif current_step == 6:
+        render_step_6_duplicate_detection()
 
 
 def render_step_1_merchant_info():
@@ -307,17 +323,17 @@ def render_step_3_map_attributes():
     """Step 3: Map DoorDash attributes to merchant columns"""
     st.header("Step 3: Map DoorDash Attributes")
 
-    st.markdown("""
+    st.markdown(f"""
     <div class="warning-box">
         <strong>⚠️ CRITICAL:</strong> Required attributes must have good coverage for the pipeline to build.
-        <br>Select "— Missing (Mx does not have this) —" only if the merchant truly lacks this data.
+        <br>Select "{MISSING_SENTINEL}" only if the merchant truly lacks this data.
     </div>
     """, unsafe_allow_html=True)
 
     # Get merchant columns
     df = st.session_state.uploaded_df
     merchant_column_names = CSVProcessor.get_column_names(df)
-    merchant_columns = ['— Missing (Mx does not have this) —'] + sorted(merchant_column_names)
+    merchant_columns = [MISSING_SENTINEL] + sorted(merchant_column_names)
 
     st.markdown(f"### {len(DD_ATTRIBUTES)} DoorDash Attributes")
 
@@ -341,7 +357,7 @@ def render_step_3_map_attributes():
             st.caption(f"Minimum coverage threshold: **{threshold}%**")
 
         with col2:
-            current_mapping = st.session_state.p0_mappings.get(attr_key, '— Missing (Mx does not have this) —')
+            current_mapping = st.session_state.p0_mappings.get(attr_key, MISSING_SENTINEL)
             selected_col = st.selectbox(
                 "Map to merchant column:",
                 options=merchant_columns,
@@ -352,14 +368,14 @@ def render_step_3_map_attributes():
             st.session_state.p0_mappings[attr_key] = selected_col
 
             # Show sample values
-            if selected_col != '— Missing (Mx does not have this) —' and selected_col in df.columns:
+            if selected_col != MISSING_SENTINEL and selected_col in df.columns:
                 samples = df[selected_col].dropna().head(3).tolist()
                 if samples:
                     st.caption("Sample values:")
                     for sample in samples:
                         st.caption(f"  • {str(sample)[:50]}")
 
-            if selected_col == '— Missing (Mx does not have this) —' and is_required:
+            if selected_col == MISSING_SENTINEL and is_required:
                 missing_required_count += 1
 
         st.markdown('</div>', unsafe_allow_html=True)
@@ -411,9 +427,9 @@ def run_assessment():
         is_required = attr_config['required']
         threshold = attr_config['threshold']
 
-        merchant_col = mappings.get(attr_key, '— Missing (Mx does not have this) —')
+        merchant_col = mappings.get(attr_key, MISSING_SENTINEL)
 
-        if merchant_col == '— Missing (Mx does not have this) —':
+        if merchant_col == MISSING_SENTINEL:
             # Merchant doesn't have this column
             if is_required:
                 # Required but missing - FAIL
@@ -632,6 +648,134 @@ def render_step_4_view_results():
 
     with col3:
         if st.button("🔄 New Assessment", use_container_width=True, type="primary"):
+            reset_assessment()
+            st.rerun()
+
+
+def render_step_6_duplicate_detection():
+    """Step 6: True Duplicate Detection"""
+    st.header("Step 6: True Duplicate Detection")
+
+    dupes = st.session_state.dupe_results
+    qc = st.session_state.item_name_quality
+
+    if dupes is None:
+        st.markdown("""
+        <div class="warning-box">
+            <strong>⚠️ Duplicate detection could not run.</strong><br>
+            This step requires Item Name to be mapped and Item Name Quality
+            (Step 5) to have completed first.
+        </div>
+        """, unsafe_allow_html=True)
+        col1, _ = st.columns([1, 4])
+        with col1:
+            if st.button("⬅️ Back", use_container_width=True):
+                st.session_state.step = 5
+                st.rerun()
+        return
+
+    total = dupes["total_skus"]
+    n_dupe_skus = dupes["duplicate_skus"]
+    n_groups = dupes["duplicate_groups"]
+    dupe_pct = dupes["duplicate_pct"]
+
+    # --- What attributes formed the uniqueness key ---
+    st.markdown("### 🔑 Uniqueness Key Used")
+    key_parts = ["Item Name (normalized)"]
+    if qc and qc.get("brand_in_formula"):
+        key_parts.append("Brand")
+    if qc and qc.get("variant_in_formula"):
+        key_parts.append("Variant")
+    if qc and qc.get("size_in_formula"):
+        key_parts.append("Size")
+
+    st.markdown(
+        " **+** ".join([f"`{p}`" for p in key_parts]) +
+        "\n\n*Attribute values embedded in item names are stripped before comparison.*"
+    )
+
+    st.markdown("---")
+
+    # --- Overall status badge ---
+    if n_dupe_skus == 0:
+        st.markdown('<div style="background-color:#e6f4ea;color:#00832d;padding:1rem 2rem;border-radius:1000px;font-weight:700;font-size:1.1rem;text-align:center;margin:1rem 0;">✅ NO TRUE DUPLICATES FOUND</div>', unsafe_allow_html=True)
+    elif dupe_pct < 0.02:
+        st.markdown('<div style="background-color:#fef7e0;color:#d49400;padding:1rem 2rem;border-radius:1000px;font-weight:700;font-size:1.1rem;text-align:center;margin:1rem 0;">⚠️ FEW DUPLICATES — Minor issue, review recommended</div>', unsafe_allow_html=True)
+    else:
+        st.markdown('<div style="background-color:#fce8e6;color:#eb1700;padding:1rem 2rem;border-radius:1000px;font-weight:700;font-size:1.1rem;text-align:center;margin:1rem 0;">❌ DUPLICATES FOUND — Merchant data has true duplicate SKUs</div>', unsafe_allow_html=True)
+
+    st.markdown("---")
+
+    # --- Summary metrics ---
+    st.markdown("### 📊 Summary")
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric("Total SKUs", total)
+    with col2:
+        st.metric("Duplicate SKUs", n_dupe_skus)
+    with col3:
+        st.metric("Duplicate Groups", n_groups)
+    with col4:
+        st.metric("Duplicate Rate", f"{dupe_pct*100:.1f}%")
+
+    # --- Duplicate groups table ---
+    if dupes["groups"]:
+        st.markdown("---")
+        st.markdown("### 📋 Duplicate Groups")
+        st.caption(
+            f"{n_groups} group(s) where multiple SKUs resolve to the same "
+            f"product. Showing up to 30 groups."
+        )
+
+        for group in dupes["groups"][:30]:
+            with st.expander(
+                f"🔴 {group['sku_count']} SKUs — key: `{group['composite_key']}`",
+                expanded=group["sku_count"] >= 3
+            ):
+                group_df = pd.DataFrame([
+                    {
+                        "MSID":         s["msid"],
+                        "Item Name":    s["item_name"],
+                        "Brand":        s["brand_value"],
+                        "Variant":      s["variant_value"],
+                        "Size":         s["size_value"],
+                        "Normalized To": s["normalized_name"],
+                    }
+                    for s in group["skus"]
+                ])
+                st.dataframe(group_df, use_container_width=True, hide_index=True)
+
+        # Download full dupe list
+        all_rows = []
+        for group in dupes["groups"]:
+            for s in group["skus"]:
+                all_rows.append({
+                    "Group Key":       group["composite_key"],
+                    "SKUs in Group":   group["sku_count"],
+                    "MSID":            s["msid"],
+                    "Item Name":       s["item_name"],
+                    "Brand":           s["brand_value"],
+                    "Variant":         s["variant_value"],
+                    "Size":            s["size_value"],
+                    "Normalized Name": s["normalized_name"],
+                })
+        full_df = pd.DataFrame(all_rows)
+        st.download_button(
+            label="📥 Download Full Duplicates List (CSV)",
+            data=full_df.to_csv(index=False),
+            file_name=f"true_duplicates_{st.session_state.merchant_data['merchant_name']}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+            mime="text/csv",
+        )
+
+    # --- Navigation ---
+    st.markdown("---")
+    col1, col2 = st.columns([1, 4])
+    with col1:
+        if st.button("⬅️ Back", use_container_width=True):
+            st.session_state.step = 5
+            st.rerun()
+    with col2:
+        if st.button("🔄 Start New Assessment", use_container_width=True, type="primary"):
             reset_assessment()
             st.rerun()
 

@@ -242,3 +242,79 @@ class CSVProcessor:
             return []
 
         return non_null_values.head(limit).tolist()
+
+    @staticmethod
+    def calculate_attribute_coverage(df: pd.DataFrame, column_name: str) -> Dict[str, Any]:
+        """
+        Calculate attribute coverage for a mapped column, excluding placeholder values.
+
+        A value is considered valid (has coverage) if it is:
+        - NOT null/NaN
+        - NOT empty string
+        - NOT starting with "default_" (case-insensitive)
+        - NOT "N/A" or "none" (case-insensitive)
+
+        Args:
+            df: Input DataFrame
+            column_name: Column to calculate coverage for
+
+        Returns:
+            Dictionary with:
+                - coverage_count: number of rows with valid data
+                - missing_count: number of rows without valid data
+                - coverage_pct: coverage percentage (0.0-1.0)
+                - duplicate_count: number of duplicate values (for MSID, UPC, Item Name)
+        """
+        total_rows = len(df)
+
+        if column_name not in df.columns:
+            return {
+                'coverage_count': 0,
+                'missing_count': total_rows,
+                'coverage_pct': 0.0,
+                'duplicate_count': 0
+            }
+
+        # Get the column data
+        column_data = df[column_name].copy()
+
+        # Convert to string for consistent checking
+        column_data = column_data.astype(str)
+
+        # Define placeholder values to exclude
+        placeholder_values = ['nan', 'n/a', 'none', '']
+
+        # Check for valid values
+        def is_valid_value(value):
+            """Check if a value is valid (not a placeholder)"""
+            value_str = str(value).strip().lower()
+
+            # Exclude NaN/None
+            if value_str in placeholder_values:
+                return False
+
+            # Exclude values starting with "default_"
+            if value_str.startswith('default_'):
+                return False
+
+            return True
+
+        # Count valid values
+        valid_mask = column_data.apply(is_valid_value)
+        coverage_count = valid_mask.sum()
+        missing_count = total_rows - coverage_count
+        coverage_pct = coverage_count / total_rows if total_rows > 0 else 0.0
+
+        # Calculate duplicates (only for valid values)
+        valid_values = column_data[valid_mask]
+        duplicate_count = 0
+        if len(valid_values) > 0:
+            value_counts = valid_values.value_counts()
+            duplicate_count = (value_counts > 1).sum()
+
+        return {
+            'coverage_count': int(coverage_count),
+            'missing_count': int(missing_count),
+            'coverage_pct': float(coverage_pct),
+            'duplicate_count': int(duplicate_count)
+        }

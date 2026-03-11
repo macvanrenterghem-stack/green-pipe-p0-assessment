@@ -106,6 +106,21 @@ except FileNotFoundError:
     st.info("Please ensure the Excel file is in the 'data' folder.")
     st.stop()
 
+# Fixed DoorDash attributes (hardcoded)
+DD_ATTRIBUTES = [
+    {"key": "MSID",          "label": "MSID (Merchant Supplied ID)",  "required": True,  "threshold": 100},
+    {"key": "UPC",           "label": "UPC",                          "required": True,  "threshold": 80},
+    {"key": "Photo URL",     "label": "Photo URL",                    "required": True,  "threshold": 80},
+    {"key": "Aux Photo URLs","label": "Aux Photo URLs",               "required": False, "threshold": 80},
+    {"key": "Brand",         "label": "Brand",                        "required": True,  "threshold": 80},
+    {"key": "Item Name",     "label": "Item Name",                    "required": True,  "threshold": 100},
+    {"key": "Size",          "label": "Size",                         "required": True,  "threshold": 80},
+    {"key": "Mx Taxonomy",   "label": "Mx Taxonomy",                  "required": True,  "threshold": 80},
+    {"key": "Product Group", "label": "Product Group",                "required": False, "threshold": 80},
+    {"key": "Variant",       "label": "Variant",                      "required": False, "threshold": 80},
+    {"key": "Details",       "label": "Details",                      "required": False, "threshold": 80},
+]
+
 # Initialize session state
 if 'step' not in st.session_state:
     st.session_state.step = 1
@@ -113,8 +128,6 @@ if 'merchant_data' not in st.session_state:
     st.session_state.merchant_data = None
 if 'uploaded_df' not in st.session_state:
     st.session_state.uploaded_df = None
-if 'selected_category' not in st.session_state:
-    st.session_state.selected_category = None
 if 'p0_mappings' not in st.session_state:
     st.session_state.p0_mappings = {}
 if 'assessment_results' not in st.session_state:
@@ -123,7 +136,7 @@ if 'assessment_results' not in st.session_state:
 
 def reset_assessment():
     """Reset the assessment workflow"""
-    for key in ['step', 'merchant_data', 'uploaded_df', 'selected_category',
+    for key in ['step', 'merchant_data', 'uploaded_df',
                 'p0_mappings', 'assessment_results']:
         if key in st.session_state:
             st.session_state[key] = 1 if key == 'step' else (None if key != 'p0_mappings' else {})
@@ -137,12 +150,11 @@ def main():
     progress_labels = [
         "Merchant Info",
         "Upload File",
-        "Select Category",
-        "Map P0 Attributes",
+        "Map Attributes",
         "View Results"
     ]
     current_step = st.session_state.step
-    cols = st.columns(5)
+    cols = st.columns(4)
     for idx, (col, label) in enumerate(zip(cols, progress_labels), 1):
         with col:
             if idx < current_step:
@@ -160,11 +172,9 @@ def main():
     elif current_step == 2:
         render_step_2_upload_file()
     elif current_step == 3:
-        render_step_3_select_category()
+        render_step_3_map_attributes()
     elif current_step == 4:
-        render_step_4_map_p0_attributes()
-    elif current_step == 5:
-        render_step_5_view_results()
+        render_step_4_view_results()
 
 
 def render_step_1_merchant_info():
@@ -281,7 +291,7 @@ def render_step_2_upload_file():
                     st.session_state.step = 1
                     st.rerun()
             with col2:
-                if st.button("Continue to Category Selection ➡️", use_container_width=True, type="primary"):
+                if st.button("Continue to Attribute Mapping ➡️", use_container_width=True, type="primary"):
                     # Store uploaded data
                     st.session_state.uploaded_df = df
                     st.session_state.upload_filename = uploaded_file.name
@@ -293,41 +303,81 @@ def render_step_2_upload_file():
             st.info("Please ensure the file is a valid CSV format with proper encoding (UTF-8)")
 
 
-def render_step_3_select_category():
-    """Step 3: Select product category"""
-    st.header("Step 3: Select Product Category")
+def render_step_3_map_attributes():
+    """Step 3: Map DoorDash attributes to merchant columns"""
+    st.header("Step 3: Map DoorDash Attributes")
 
     st.markdown("""
-    Select the category that best matches this merchant's products.
-    This determines which P0 (required) attributes will be validated.
-    """)
+    <div class="warning-box">
+        <strong>⚠️ CRITICAL:</strong> Required attributes must have good coverage for the pipeline to build.
+        <br>Select "— Missing (Mx does not have this) —" only if the merchant truly lacks this data.
+    </div>
+    """, unsafe_allow_html=True)
 
-    categories = loader.get_categories()
-    category_options = sorted(categories) + ["Other / New Category"]
+    # Get merchant columns
+    df = st.session_state.uploaded_df
+    merchant_column_names = CSVProcessor.get_column_names(df)
+    merchant_columns = ['— Missing (Mx does not have this) —'] + sorted(merchant_column_names)
 
-    selected = st.selectbox(
-        "Choose the category",
-        options=category_options,
-        index=None,
-        placeholder="Select a category..."
-    )
+    st.markdown(f"### {len(DD_ATTRIBUTES)} DoorDash Attributes")
 
-    if selected == "Other / New Category":
-        st.warning("⚠️ Custom category selected. You will need to manually specify P0 attributes.")
-        custom_category = st.text_input("Enter custom category name:")
-        if custom_category:
-            st.session_state.selected_category = custom_category
-    elif selected:
-        st.session_state.selected_category = selected
+    # Create mapping interface
+    missing_required_count = 0
 
-        # Show P0 attributes preview
-        with st.expander(f"ℹ️ P0 Attributes for {selected}", expanded=True):
-            p0_attrs = loader.get_p0_attributes(selected)
-            st.markdown(f"**{len(p0_attrs)} Required P0 Attributes:**")
-            st.markdown("These attributes are required for the pipeline to build successfully.")
-            st.markdown("")
-            for attr in p0_attrs:
-                st.markdown(f"- `{attr}`")
+    for attr in DD_ATTRIBUTES:
+        attr_key = attr['key']
+        attr_label = attr['label']
+        is_required = attr['required']
+        threshold = attr['threshold']
+
+        st.markdown(f'<div class="attribute-card">', unsafe_allow_html=True)
+        col1, col2 = st.columns([3, 2])
+
+        with col1:
+            if is_required:
+                st.markdown(f"**{attr_label}** <span class='p0-badge'>REQUIRED</span>", unsafe_allow_html=True)
+            else:
+                st.markdown(f"**{attr_label}**", unsafe_allow_html=True)
+            st.caption(f"Minimum coverage threshold: **{threshold}%**")
+
+        with col2:
+            current_mapping = st.session_state.p0_mappings.get(attr_key, '— Missing (Mx does not have this) —')
+            selected_col = st.selectbox(
+                "Map to merchant column:",
+                options=merchant_columns,
+                index=merchant_columns.index(current_mapping) if current_mapping in merchant_columns else 0,
+                key=f"dd_{attr_key}",
+                label_visibility="collapsed"
+            )
+            st.session_state.p0_mappings[attr_key] = selected_col
+
+            # Show sample values
+            if selected_col != '— Missing (Mx does not have this) —' and selected_col in df.columns:
+                samples = df[selected_col].dropna().head(3).tolist()
+                if samples:
+                    st.caption("Sample values:")
+                    for sample in samples:
+                        st.caption(f"  • {str(sample)[:50]}")
+
+            if selected_col == '— Missing (Mx does not have this) —' and is_required:
+                missing_required_count += 1
+
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # Show warning for missing required attributes
+    if missing_required_count > 0:
+        st.markdown(f"""
+        <div class="warning-box">
+            <strong>⚠️ {missing_required_count} required attribute(s) marked as missing</strong>
+            <br>These will be marked as FAIL in the assessment.
+        </div>
+        """, unsafe_allow_html=True)
+    else:
+        st.markdown("""
+        <div class="success-box">
+            <strong>✅ All required attributes mapped!</strong>
+        </div>
+        """, unsafe_allow_html=True)
 
     # Navigation
     st.markdown("---")
@@ -337,163 +387,120 @@ def render_step_3_select_category():
             st.session_state.step = 2
             st.rerun()
     with col2:
-        if st.session_state.selected_category:
-            if st.button("Next: Map P0 Attributes ➡️", use_container_width=True, type="primary"):
-                st.session_state.step = 4
-                st.rerun()
-
-
-def render_step_4_map_p0_attributes():
-    """Step 4: Map P0 attributes to merchant columns"""
-    st.header(f"Step 4: Map P0 Attributes for {st.session_state.selected_category}")
-
-    st.markdown("""
-    <div class="warning-box">
-        <strong>⚠️ CRITICAL:</strong> P0 attributes are <strong>REQUIRED</strong> for the pipeline to build.
-        <br>Unmapped or poorly covered P0 attributes will cause pipeline failure.
-    </div>
-    """, unsafe_allow_html=True)
-
-    # Get P0 attributes and merchant columns
-    p0_attrs = loader.get_p0_attributes(st.session_state.selected_category)
-    df = st.session_state.uploaded_df
-    merchant_columns = ['[Do Not Map]'] + CSVProcessor.get_column_names(df)
-
-    st.markdown(f"### {len(p0_attrs)} Required P0 Attributes")
-
-    # Create mapping interface
-    unmapped_count = 0
-
-    for attr in p0_attrs:
-        details = loader.get_attribute_details(attr)
-
-        st.markdown(f'<div class="attribute-card">', unsafe_allow_html=True)
-        col1, col2 = st.columns([3, 2])
-
-        with col1:
-            st.markdown(f"**{details['catalog_name']}** <span class='p0-badge'>P0 - REQUIRED</span>", unsafe_allow_html=True)
-            if details['definition'] != 'No definition available':
-                st.caption(details['definition'][:200] + ('...' if len(details['definition']) > 200 else ''))
-            st.caption(f"Data Type: **{details['data_type']}**")
-
-        with col2:
-            current_mapping = st.session_state.p0_mappings.get(attr, '[Do Not Map]')
-            selected_col = st.selectbox(
-                "Map to merchant column:",
-                options=merchant_columns,
-                index=merchant_columns.index(current_mapping) if current_mapping in merchant_columns else 0,
-                key=f"p0_{attr}",
-                label_visibility="collapsed"
-            )
-            st.session_state.p0_mappings[attr] = selected_col
-
-            # Show sample values
-            if selected_col != '[Do Not Map]' and selected_col in df.columns:
-                samples = df[selected_col].dropna().head(3).tolist()
-                if samples:
-                    st.caption("Sample values:")
-                    for sample in samples:
-                        st.caption(f"  • {str(sample)[:50]}")
-
-            if selected_col == '[Do Not Map]':
-                unmapped_count += 1
-
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # Show warning for unmapped attributes
-    if unmapped_count > 0:
-        st.markdown(f"""
-        <div class="warning-box">
-            <strong>⚠️ {unmapped_count} P0 attribute(s) unmapped</strong>
-            <br>Pipeline will fail without these required attributes.
-        </div>
-        """, unsafe_allow_html=True)
-    else:
-        st.markdown("""
-        <div class="success-box">
-            <strong>✅ All P0 attributes mapped!</strong>
-        </div>
-        """, unsafe_allow_html=True)
-
-    # Navigation
-    st.markdown("---")
-    col1, col2 = st.columns([1, 4])
-    with col1:
-        if st.button("⬅️ Back", use_container_width=True):
-            st.session_state.step = 3
-            st.rerun()
-    with col2:
-        if st.button("Run P0 Coverage Assessment ➡️", use_container_width=True, type="primary"):
+        if st.button("Run Coverage Assessment ➡️", use_container_width=True, type="primary"):
             # Run assessment and move to results
-            run_p0_assessment()
-            st.session_state.step = 5
+            run_assessment()
+            st.session_state.step = 4
             st.rerun()
 
 
-def run_p0_assessment():
-    """Run P0 attribute coverage assessment"""
+def run_assessment():
+    """Run attribute coverage assessment"""
     df = st.session_state.uploaded_df
-    p0_mappings = st.session_state.p0_mappings
+    mappings = st.session_state.p0_mappings
 
-    # Calculate coverage for each P0 attribute
+    # Attributes that require duplicate checking
+    duplicate_check_attrs = ['MSID', 'UPC', 'Item Name']
+
+    # Calculate coverage for each attribute
     results = []
 
-    for attr, merchant_col in p0_mappings.items():
-        if merchant_col == '[Do Not Map]':
-            # Unmapped P0 attribute - critical failure
-            results.append({
-                'attribute': attr,
-                'merchant_column': None,
-                'status': 'FAIL',
-                'coverage_pct': 0.0,
-                'total_skus': len(df),
-                'skus_with_data': 0,
-                'skus_missing': len(df),
-                'issues': ['P0 attribute not mapped - will cause pipeline failure'],
-                'recommendation': 'Map this P0 attribute to a merchant column'
-            })
+    for attr_config in DD_ATTRIBUTES:
+        attr_key = attr_config['key']
+        attr_label = attr_config['label']
+        is_required = attr_config['required']
+        threshold = attr_config['threshold']
+
+        merchant_col = mappings.get(attr_key, '— Missing (Mx does not have this) —')
+
+        if merchant_col == '— Missing (Mx does not have this) —':
+            # Merchant doesn't have this column
+            if is_required:
+                # Required but missing - FAIL
+                results.append({
+                    'attribute': attr_key,
+                    'label': attr_label,
+                    'merchant_column': None,
+                    'status': 'FAIL',
+                    'coverage_pct': 0.0,
+                    'total_skus': len(df),
+                    'skus_with_data': 0,
+                    'skus_missing': len(df),
+                    'duplicate_count': 0 if attr_key in duplicate_check_attrs else None,
+                    'threshold': threshold,
+                    'issues': ['Merchant does not have this column'],
+                    'recommendation': 'Required attribute - merchant must provide this data'
+                })
+            else:
+                # Not required and missing - N/A
+                results.append({
+                    'attribute': attr_key,
+                    'label': attr_label,
+                    'merchant_column': None,
+                    'status': 'N/A',
+                    'coverage_pct': 0.0,
+                    'total_skus': len(df),
+                    'skus_with_data': 0,
+                    'skus_missing': len(df),
+                    'duplicate_count': None,
+                    'threshold': threshold,
+                    'issues': [],
+                    'recommendation': 'Optional attribute - not provided by merchant'
+                })
         elif merchant_col not in df.columns:
             # Mapped but column doesn't exist
             results.append({
-                'attribute': attr,
+                'attribute': attr_key,
+                'label': attr_label,
                 'merchant_column': merchant_col,
                 'status': 'FAIL',
                 'coverage_pct': 0.0,
                 'total_skus': len(df),
                 'skus_with_data': 0,
                 'skus_missing': len(df),
+                'duplicate_count': 0 if attr_key in duplicate_check_attrs else None,
+                'threshold': threshold,
                 'issues': [f'Mapped column "{merchant_col}" not found in data'],
                 'recommendation': 'Verify the column name is correct'
             })
         else:
-            # Calculate coverage
-            column_data = df[merchant_col]
-            skus_with_data = column_data.notna().sum()
-            skus_missing = column_data.isna().sum()
-            coverage_pct = (skus_with_data / len(df)) * 100 if len(df) > 0 else 0
+            # Calculate coverage using the coverage function
+            coverage = CSVProcessor.calculate_attribute_coverage(df, merchant_col)
 
-            # Determine status
-            if coverage_pct == 100:
+            skus_with_data = coverage['coverage_count']
+            skus_missing = coverage['missing_count']
+            coverage_pct = coverage['coverage_pct'] * 100  # Convert to percentage
+            duplicate_count = coverage['duplicate_count']
+
+            # Determine status based on thresholds
+            if coverage_pct >= threshold:
                 status = 'PASS'
                 issues = []
                 recommendation = 'Good coverage - no action needed'
-            elif coverage_pct >= 80:
+            elif coverage_pct >= 60:
                 status = 'WARNING'
-                issues = [f'{skus_missing} SKUs missing data ({100-coverage_pct:.1f}% gap)']
-                recommendation = 'Consider filling in missing values to reach 100% coverage'
+                issues = [f'{skus_missing:,} SKUs missing data ({threshold - coverage_pct:.1f}% gap from threshold)']
+                recommendation = f'Increase coverage to at least {threshold}%'
             else:
                 status = 'FAIL'
-                issues = [f'Only {coverage_pct:.1f}% coverage - below minimum threshold']
-                recommendation = 'Critical: Improve data coverage to at least 80%'
+                issues = [f'Only {coverage_pct:.1f}% coverage - well below {threshold}% threshold']
+                recommendation = f'Critical: Improve data coverage to at least {threshold}%'
+
+            # Add duplicate warning if applicable
+            if attr_key in duplicate_check_attrs and duplicate_count > 0:
+                issues.append(f'Found {duplicate_count} duplicate values - may cause issues')
 
             results.append({
-                'attribute': attr,
+                'attribute': attr_key,
+                'label': attr_label,
                 'merchant_column': merchant_col,
                 'status': status,
                 'coverage_pct': coverage_pct,
                 'total_skus': len(df),
                 'skus_with_data': int(skus_with_data),
                 'skus_missing': int(skus_missing),
+                'duplicate_count': int(duplicate_count) if attr_key in duplicate_check_attrs else None,
+                'threshold': threshold,
                 'issues': issues,
                 'recommendation': recommendation
             })
@@ -501,61 +508,70 @@ def run_p0_assessment():
     # Store results
     st.session_state.assessment_results = {
         'results': results,
-        'category': st.session_state.selected_category,
         'merchant_name': st.session_state.merchant_data['merchant_name'],
         'timestamp': datetime.now().isoformat()
     }
 
 
-def render_step_5_view_results():
-    """Step 5: View P0 coverage results"""
-    st.header("Step 5: P0 Attribute Coverage Results")
+def render_step_4_view_results():
+    """Step 4: View attribute coverage results"""
+    st.header("Step 4: Attribute Coverage Results")
 
     results = st.session_state.assessment_results['results']
 
-    # Calculate overall status
+    # Calculate overall status (exclude N/A from counts)
     failed = sum(1 for r in results if r['status'] == 'FAIL')
     warning = sum(1 for r in results if r['status'] == 'WARNING')
     passed = sum(1 for r in results if r['status'] == 'PASS')
+    na_count = sum(1 for r in results if r['status'] == 'N/A')
 
     # Overall badge
     if failed > 0:
-        st.markdown('<div style="background-color: #fce8e6; color: #eb1700; padding: 1rem 2rem; border-radius: 1000px; font-weight: 700; font-size: 1.2rem; text-align: center; margin: 1rem 0;">❌ PIPELINE WILL FAIL - P0 Attributes Missing or Poorly Covered</div>', unsafe_allow_html=True)
+        st.markdown('<div style="background-color: #fce8e6; color: #eb1700; padding: 1rem 2rem; border-radius: 1000px; font-weight: 700; font-size: 1.2rem; text-align: center; margin: 1rem 0;">❌ PIPELINE WILL FAIL - Attributes Missing or Poorly Covered</div>', unsafe_allow_html=True)
     elif warning > 0:
-        st.markdown('<div style="background-color: #fef7e0; color: #d49400; padding: 1rem 2rem; border-radius: 1000px; font-weight: 700; font-size: 1.2rem; text-align: center; margin: 1rem 0;">⚠️ WARNING - Some P0 Attributes Need Improvement</div>', unsafe_allow_html=True)
+        st.markdown('<div style="background-color: #fef7e0; color: #d49400; padding: 1rem 2rem; border-radius: 1000px; font-weight: 700; font-size: 1.2rem; text-align: center; margin: 1rem 0;">⚠️ WARNING - Some Attributes Need Improvement</div>', unsafe_allow_html=True)
     else:
-        st.markdown('<div style="background-color: #e6f4ea; color: #00832d; padding: 1rem 2rem; border-radius: 1000px; font-weight: 700; font-size: 1.2rem; text-align: center; margin: 1rem 0;">✅ PASS - All P0 Attributes Properly Covered</div>', unsafe_allow_html=True)
+        st.markdown('<div style="background-color: #e6f4ea; color: #00832d; padding: 1rem 2rem; border-radius: 1000px; font-weight: 700; font-size: 1.2rem; text-align: center; margin: 1rem 0;">✅ PASS - All Required Attributes Properly Covered</div>', unsafe_allow_html=True)
 
     st.markdown("---")
 
     # Summary metrics
-    st.markdown("### 📊 P0 Coverage Summary")
-    col1, col2, col3, col4 = st.columns(4)
+    st.markdown("### 📊 Coverage Summary")
+    col1, col2, col3, col4, col5 = st.columns(5)
 
     with col1:
-        st.metric("Total P0 Attributes", len(results))
+        st.metric("Total Attributes", len(results))
     with col2:
-        st.metric("Passed", passed, delta=f"{passed/len(results)*100:.0f}%" if results else "0%")
+        st.metric("Passed", passed)
     with col3:
         st.metric("Warnings", warning)
     with col4:
         st.metric("Failed", failed)
+    with col5:
+        st.metric("N/A", na_count)
 
     # Detailed results
     st.markdown("---")
-    st.markdown("### 📋 Detailed P0 Attribute Coverage")
+    st.markdown("### 📋 Detailed Attribute Coverage")
 
     results_data = []
     for r in results:
-        status_emoji = {'PASS': '✅', 'WARNING': '⚠️', 'FAIL': '❌'}
-        results_data.append({
+        status_emoji = {'PASS': '✅', 'WARNING': '⚠️', 'FAIL': '❌', 'N/A': '➖'}
+        row = {
             'Status': f"{status_emoji[r['status']]} {r['status']}",
-            'P0 Attribute': r['attribute'],
-            'Mapped To': r['merchant_column'] or '[NOT MAPPED]',
-            'Coverage': f"{r['coverage_pct']:.1f}%",
-            'SKUs with Data': r['skus_with_data'],
-            'SKUs Missing': r['skus_missing']
-        })
+            'Attribute': r['label'],
+            'Mapped Column': r['merchant_column'] or '[MISSING]',
+            'SKUs w/ Coverage': r['skus_with_data'],
+            'SKUs Missing': r['skus_missing'],
+            'Coverage %': f"{r['coverage_pct']:.1f}%",
+            'Threshold': f"{r['threshold']}%"
+        }
+
+        # Add duplicate count for MSID, UPC, and Item Name
+        if r['duplicate_count'] is not None:
+            row['Duplicate Count'] = r['duplicate_count']
+
+        results_data.append(row)
 
     results_df = pd.DataFrame(results_data)
     st.dataframe(results_df, use_container_width=True, hide_index=True)
@@ -569,9 +585,14 @@ def render_step_5_view_results():
 
         for r in failed_or_warning:
             emoji = '❌' if r['status'] == 'FAIL' else '⚠️'
-            with st.expander(f"{emoji} {r['attribute']} - {r['status']}"):
-                st.markdown(f"**Merchant Column:** {r['merchant_column'] or '[NOT MAPPED]'}")
-                st.markdown(f"**Coverage:** {r['coverage_pct']:.1f}%")
+            with st.expander(f"{emoji} {r['label']} - {r['status']}"):
+                st.markdown(f"**Merchant Column:** {r['merchant_column'] or '[MISSING]'}")
+                st.markdown(f"**Coverage:** {r['coverage_pct']:.1f}% (Threshold: {r['threshold']}%)")
+                st.markdown(f"**SKUs with Valid Data:** {r['skus_with_data']:,} / {r['total_skus']:,}")
+
+                # Show duplicate count if applicable
+                if r['duplicate_count'] is not None and r['duplicate_count'] > 0:
+                    st.markdown(f"**Duplicate Values Found:** {r['duplicate_count']}")
 
                 if r['issues']:
                     st.markdown("**Issues:**")

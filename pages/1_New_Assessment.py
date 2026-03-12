@@ -112,7 +112,7 @@ MISSING_SENTINEL = "— Missing (Mx does not have this) —"
 # Fixed DoorDash attributes (hardcoded)
 DD_ATTRIBUTES = [
     {"key": "MSID",          "label": "MSID (Merchant Supplied ID)",  "required": True,  "threshold": 100},
-    {"key": "UPC",           "label": "UPC",                          "required": True,  "threshold": 80},
+    {"key": "UPC",           "label": "UPC",                          "required": False, "threshold": 80},
     {"key": "Photo URL",     "label": "Photo URL",                    "required": True,  "threshold": 80},
     {"key": "Aux Photo URLs","label": "Aux Photo URLs",               "required": False, "threshold": 80},
     {"key": "Brand",         "label": "Brand",                        "required": True,  "threshold": 80},
@@ -1013,99 +1013,132 @@ def render_step_6_compose_message():
 
     # Gather data
     results = st.session_state.assessment_results['results']
-    qc = st.session_state.item_name_quality
+    iq = st.session_state.item_name_quality
     dupes = st.session_state.dupe_results
+    notes = qualitative_notes
 
-    # Coverage summary
-    failed = sum(1 for r in results if r['status'] == 'FAIL')
-    warning = sum(1 for r in results if r['status'] == 'WARNING')
-    passed = sum(1 for r in results if r['status'] == 'PASS')
+    # --- Verdict line ---
+    failed  = [r for r in results if r["status"] == "FAIL"]
+    warning = [r for r in results if r["status"] == "WARNING"]
 
-    # Build message
-    message_lines = []
-    message_lines.append(f"**Green Pipeline Assessment: {md['merchant_name']}**")
-    message_lines.append(f"Merchant Biz ID: `{md['merchant_biz_id']}`")
-    message_lines.append(f"EPM: {md['epm_name']}")
-    message_lines.append(f"Assessed: {datetime.now().strftime('%B %d, %Y')}")
-    message_lines.append("")
+    if failed:
+        verdict = "❌ Not Eligible — Critical P0 gaps must be resolved before resubmitting"
+    elif warning:
+        verdict = "⚠️ Needs Work — Some attributes are below the required threshold"
+    else:
+        verdict = "✅ Eligible — All P0 attributes meet coverage requirements"
+
+    # --- Attribute coverage summary ---
+    passed_attrs  = [r for r in results if r["status"] == "PASS"]
+    warning_attrs = [r for r in results if r["status"] == "WARNING"]
+    failed_attrs  = [r for r in results if r["status"] == "FAIL"]
+
+    coverage_lines = []
+    for r in failed_attrs:
+        if r["merchant_column"] is None:
+            coverage_lines.append(f"   • {r['attribute']}: Merchant does not have this column")
+        else:
+            coverage_lines.append(
+                f"   • {r['attribute']}: {r['coverage_pct']:.1f}% coverage "
+                f"({r['skus_missing']:,} SKUs missing, need {r['threshold']}%)"
+            )
+    for r in warning_attrs:
+        coverage_lines.append(
+            f"   • {r['attribute']}: {r['coverage_pct']:.1f}% coverage "
+            f"({r['skus_missing']:,} SKUs missing, need {r['threshold']}%)"
+        )
+
+    # UPC soft flag — note separately regardless of pass/fail status
+    upc_result = next((r for r in results if r["attribute"] == "UPC"), None)
+    if upc_result and upc_result["status"] not in ("PASS", "N/A"):
+        upc_coverage = upc_result["coverage_pct"]
+        upc_missing  = upc_result["skus_missing"]
+        coverage_lines.append(
+            f"   • UPC: {upc_coverage:.1f}% coverage ({upc_missing:,} SKUs missing) — "
+            f"please confirm if this coverage rate is expected for this merchant"
+        )
+
+    # --- Item name quality lines ---
+    iq_lines = []
+    if iq and iq.get("skus_with_issues", 0) > 0:
+        iq_lines.append(
+            f"   • {iq['skus_with_issues']:,} of {iq['total_skus']:,} SKUs "
+            f"have item name issues ({iq['issue_pct']*100:.1f}%)"
+        )
+        issue_label_map = {
+            "variant_in_parentheses":       "variant/color in trailing parentheses",
+            "brand_missing_from_name":      "SKUs missing brand from item name",
+            "variant_missing_from_name":    "SKUs missing variant from item name",
+            "size_missing_from_name":       "SKUs missing size from item name",
+        }
+        for issue_type, count in sorted(
+            iq.get("issue_type_counts", {}).items(), key=lambda x: -x[1]
+        ):
+            label = issue_label_map.get(issue_type, issue_type.replace("_", " "))
+            iq_lines.append(f"      • {count:,} {label}")
+    elif iq:
+        iq_lines.append("   • No item name issues detected")
+
+    # --- Duplicate lines ---
+    dupe_lines = []
+    if dupes and dupes.get("duplicate_skus", 0) > 0:
+        dupe_lines.append(
+            f"   • {dupes['duplicate_skus']:,} true duplicate SKUs across "
+            f"{dupes['duplicate_groups']:,} groups"
+        )
+    else:
+        dupe_lines.append("   • No true duplicates detected")
+
+    # --- Qualitative notes lines ---
+    notes_lines = []
+    if notes.strip():
+        for line in notes.strip().splitlines():
+            notes_lines.append(line)
+
+    # --- Assemble message ---
+    message_parts = []
+
+    # Greeting
+    message_parts.append(f"Hi {md['epm_name']},")
+    message_parts.append(
+        f"Thank you for submitting {md['merchant_name']} "
+        f"(Biz ID: {md['merchant_biz_id']}) for Green Pipeline review. "
+        f"Below is a summary of the call-outs I found within the data file. "
+        f"Please see the GP Doc for examples of all call-outs."
+    )
 
     # Overall status
-    if failed > 0:
-        message_lines.append("**Overall Status:** ❌ FAIL - Pipeline will not build")
-    elif warning > 0:
-        message_lines.append("**Overall Status:** ⚠️ WARNING - Some attributes need improvement")
+    message_parts.append(f"Overall Status: {verdict}")
+
+    # Coverage
+    message_parts.append("Attribute Coverage:")
+    if coverage_lines:
+        message_parts.extend(coverage_lines)
     else:
-        message_lines.append("**Overall Status:** ✅ PASS - Ready for pipeline build")
-    message_lines.append("")
-
-    # Attribute coverage
-    message_lines.append("**Attribute Coverage:**")
-    message_lines.append(f"• {passed} attributes PASSED")
-    message_lines.append(f"• {warning} attributes with WARNINGS")
-    message_lines.append(f"• {failed} attributes FAILED")
-
-    # Show critical failures
-    failed_attrs = [r for r in results if r['status'] == 'FAIL']
-    if failed_attrs:
-        message_lines.append("")
-        message_lines.append("**Critical Issues:**")
-        for attr in failed_attrs:
-            if attr['merchant_column'] is None:
-                message_lines.append(f"• {attr['label']}: Missing (merchant does not have this)")
-            else:
-                message_lines.append(f"• {attr['label']}: {attr['coverage_pct']:.1f}% coverage (threshold: {attr['threshold']}%)")
-
-    message_lines.append("")
+        message_parts.append(f"   • All {len(passed_attrs)} P0 attributes at or above threshold")
 
     # Item name quality
-    if qc:
-        message_lines.append("**Item Name Quality:**")
-        embedded_attrs = []
-        if qc.get("brand_in_formula"):
-            embedded_attrs.append("Brand")
-        if qc.get("variant_in_formula"):
-            embedded_attrs.append("Variant")
-        if qc.get("size_in_formula"):
-            embedded_attrs.append("Size")
+    if iq is not None:
+        message_parts.append("Item Name Quality:")
+        message_parts.extend(iq_lines)
 
-        if embedded_attrs:
-            message_lines.append(f"• Embedded attributes: {', '.join(embedded_attrs)}")
-        else:
-            message_lines.append("• All attributes kept separate from item names")
-        message_lines.append("")
+    # Duplicates
+    if dupes is not None:
+        message_parts.append("Duplicate Detection:")
+        message_parts.extend(dupe_lines)
 
-    # Duplicate detection
-    if dupes:
-        message_lines.append("**Duplicate Detection:**")
-        n_dupe_skus = dupes["duplicate_skus"]
-        dupe_pct = dupes["duplicate_pct"]
-        n_groups = dupes["duplicate_groups"]
+    # Additional notes
+    if notes_lines:
+        message_parts.append("Additional Observations:")
+        message_parts.extend(notes_lines)
 
-        if n_dupe_skus == 0:
-            message_lines.append("• ✅ No true duplicates found")
-        else:
-            message_lines.append(f"• Found {n_dupe_skus} duplicate SKUs ({dupe_pct*100:.1f}% of catalog)")
-            message_lines.append(f"• {n_groups} duplicate groups identified")
-        message_lines.append("")
-
-    # Add qualitative notes if provided
-    if qualitative_notes.strip():
-        message_lines.append("**Additional Notes:**")
-        for line in qualitative_notes.strip().split('\n'):
-            if line.strip():
-                message_lines.append(f"• {line.strip()}")
-        message_lines.append("")
-
-    message_lines.append("---")
-    message_lines.append("_Generated by Green Pipeline Assessment Tool_")
-
-    final_message = "\n".join(message_lines)
+    full_message = "\n\n".join(message_parts)
 
     # Display the message
     st.markdown("#### Preview:")
     st.markdown(
         f'<div style="background-color:#f8f8f8;padding:1.5rem;border-radius:8px;border:1px solid #e0e0e0;font-family:monospace;white-space:pre-wrap;">'
-        f'{final_message}'
+        f'{full_message}'
         f'</div>',
         unsafe_allow_html=True
     )
@@ -1116,7 +1149,7 @@ def render_step_6_compose_message():
     st.markdown("#### 📋 Copy to Clipboard")
     st.text_area(
         "Message (click to select all, then copy)",
-        value=final_message,
+        value=full_message,
         height=300,
         label_visibility="collapsed"
     )

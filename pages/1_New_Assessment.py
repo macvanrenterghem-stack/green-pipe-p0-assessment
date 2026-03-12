@@ -141,15 +141,24 @@ if 'dd_mappings' not in st.session_state:
     st.session_state.dd_mappings = {}
 if 'dupe_results' not in st.session_state:
     st.session_state.dupe_results = None
+if 'qualitative_notes' not in st.session_state:
+    st.session_state.qualitative_notes = ""
 
 
 def reset_assessment():
     """Reset the assessment workflow"""
     for key in ['step', 'merchant_data', 'uploaded_df',
                 'p0_mappings', 'assessment_results', 'item_name_quality',
-                'dd_mappings', 'dupe_results']:
+                'dd_mappings', 'dupe_results', 'qualitative_notes']:
         if key in st.session_state:
-            st.session_state[key] = 1 if key == 'step' else (None if key not in ['p0_mappings', 'dd_mappings'] else {})
+            if key == 'step':
+                st.session_state[key] = 1
+            elif key in ['p0_mappings', 'dd_mappings']:
+                st.session_state[key] = {}
+            elif key == 'qualitative_notes':
+                st.session_state[key] = ""
+            else:
+                st.session_state[key] = None
 
 
 def main():
@@ -162,10 +171,11 @@ def main():
         "Map Attributes",
         "Coverage Results",
         "Item Name Quality",
-        "Duplicate Detection"
+        "Duplicate Detection",
+        "Compose Message"
     ]
     current_step = st.session_state.step
-    cols = st.columns(5)
+    cols = st.columns(6)
     for idx, (col, label) in enumerate(zip(cols, progress_labels), 1):
         with col:
             if idx < current_step:
@@ -188,6 +198,8 @@ def main():
         render_step_5_item_name_quality()
     elif current_step == 5:
         render_step_6_duplicate_detection()
+    elif current_step == 6:
+        render_step_6_compose_message()
 
 
 def render_step_1_merchant_info():
@@ -945,10 +957,176 @@ def render_step_6_duplicate_detection():
 
     # --- Navigation ---
     st.markdown("---")
-    col1, col2 = st.columns([1, 4])
+    col1, col2, col3 = st.columns([1, 3, 1])
     with col1:
         if st.button("⬅️ Back", use_container_width=True):
             st.session_state.step = 4
+            st.rerun()
+    with col2:
+        if st.button("Next: Compose Message ➡️", use_container_width=True, type="primary"):
+            st.session_state.step = 6
+            st.rerun()
+    with col3:
+        if st.button("🔄 New Assessment", use_container_width=True):
+            reset_assessment()
+            st.rerun()
+
+
+def render_step_6_compose_message():
+    """Step 6: Compose Slack Message"""
+    st.header("Step 6: Compose Message")
+
+    md = st.session_state.merchant_data
+    st.markdown(
+        f'<p style="color:#666;font-size:0.9rem;margin-bottom:1rem;">'
+        f'<strong>{md["merchant_name"]}</strong>'
+        f' &nbsp;·&nbsp; Biz ID: <strong>{md["merchant_biz_id"]}</strong>'
+        f' &nbsp;·&nbsp; EPM: <strong>{md["epm_name"]}</strong>'
+        f'</p>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown("""
+    Review the auto-generated assessment summary below, add your qualitative notes,
+    and copy the final message to share with the team.
+    """)
+
+    st.markdown("---")
+
+    # Qualitative notes section
+    st.markdown("### ✍️ Your Notes (Optional)")
+    st.caption("Add any qualitative observations, concerns, or context about this merchant's data quality.")
+
+    qualitative_notes = st.text_area(
+        "Qualitative Notes",
+        value=st.session_state.qualitative_notes,
+        height=120,
+        placeholder="E.g., Merchant has good coverage overall but some taxonomy inconsistencies...",
+        label_visibility="collapsed"
+    )
+    st.session_state.qualitative_notes = qualitative_notes
+
+    st.markdown("---")
+
+    # Auto-generate message content
+    st.markdown("### 📋 Assessment Summary")
+
+    # Gather data
+    results = st.session_state.assessment_results['results']
+    qc = st.session_state.item_name_quality
+    dupes = st.session_state.dupe_results
+
+    # Coverage summary
+    failed = sum(1 for r in results if r['status'] == 'FAIL')
+    warning = sum(1 for r in results if r['status'] == 'WARNING')
+    passed = sum(1 for r in results if r['status'] == 'PASS')
+
+    # Build message
+    message_lines = []
+    message_lines.append(f"**Green Pipeline Assessment: {md['merchant_name']}**")
+    message_lines.append(f"Merchant Biz ID: `{md['merchant_biz_id']}`")
+    message_lines.append(f"EPM: {md['epm_name']}")
+    message_lines.append(f"Assessed: {datetime.now().strftime('%B %d, %Y')}")
+    message_lines.append("")
+
+    # Overall status
+    if failed > 0:
+        message_lines.append("**Overall Status:** ❌ FAIL - Pipeline will not build")
+    elif warning > 0:
+        message_lines.append("**Overall Status:** ⚠️ WARNING - Some attributes need improvement")
+    else:
+        message_lines.append("**Overall Status:** ✅ PASS - Ready for pipeline build")
+    message_lines.append("")
+
+    # Attribute coverage
+    message_lines.append("**Attribute Coverage:**")
+    message_lines.append(f"• {passed} attributes PASSED")
+    message_lines.append(f"• {warning} attributes with WARNINGS")
+    message_lines.append(f"• {failed} attributes FAILED")
+
+    # Show critical failures
+    failed_attrs = [r for r in results if r['status'] == 'FAIL']
+    if failed_attrs:
+        message_lines.append("")
+        message_lines.append("**Critical Issues:**")
+        for attr in failed_attrs:
+            if attr['merchant_column'] is None:
+                message_lines.append(f"• {attr['label']}: Missing (merchant does not have this)")
+            else:
+                message_lines.append(f"• {attr['label']}: {attr['coverage_pct']:.1f}% coverage (threshold: {attr['threshold']}%)")
+
+    message_lines.append("")
+
+    # Item name quality
+    if qc:
+        message_lines.append("**Item Name Quality:**")
+        embedded_attrs = []
+        if qc.get("brand_in_formula"):
+            embedded_attrs.append("Brand")
+        if qc.get("variant_in_formula"):
+            embedded_attrs.append("Variant")
+        if qc.get("size_in_formula"):
+            embedded_attrs.append("Size")
+
+        if embedded_attrs:
+            message_lines.append(f"• Embedded attributes: {', '.join(embedded_attrs)}")
+        else:
+            message_lines.append("• All attributes kept separate from item names")
+        message_lines.append("")
+
+    # Duplicate detection
+    if dupes:
+        message_lines.append("**Duplicate Detection:**")
+        n_dupe_skus = dupes["duplicate_skus"]
+        dupe_pct = dupes["duplicate_pct"]
+        n_groups = dupes["duplicate_groups"]
+
+        if n_dupe_skus == 0:
+            message_lines.append("• ✅ No true duplicates found")
+        else:
+            message_lines.append(f"• Found {n_dupe_skus} duplicate SKUs ({dupe_pct*100:.1f}% of catalog)")
+            message_lines.append(f"• {n_groups} duplicate groups identified")
+        message_lines.append("")
+
+    # Add qualitative notes if provided
+    if qualitative_notes.strip():
+        message_lines.append("**Additional Notes:**")
+        for line in qualitative_notes.strip().split('\n'):
+            if line.strip():
+                message_lines.append(f"• {line.strip()}")
+        message_lines.append("")
+
+    message_lines.append("---")
+    message_lines.append("_Generated by Green Pipeline Assessment Tool_")
+
+    final_message = "\n".join(message_lines)
+
+    # Display the message
+    st.markdown("#### Preview:")
+    st.markdown(
+        f'<div style="background-color:#f8f8f8;padding:1.5rem;border-radius:8px;border:1px solid #e0e0e0;font-family:monospace;white-space:pre-wrap;">'
+        f'{final_message}'
+        f'</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown("---")
+
+    # Copy button
+    st.markdown("#### 📋 Copy to Clipboard")
+    st.text_area(
+        "Message (click to select all, then copy)",
+        value=final_message,
+        height=300,
+        label_visibility="collapsed"
+    )
+
+    # Navigation
+    st.markdown("---")
+    col1, col2 = st.columns([1, 4])
+    with col1:
+        if st.button("⬅️ Back", use_container_width=True):
+            st.session_state.step = 5
             st.rerun()
     with col2:
         if st.button("🔄 Start New Assessment", use_container_width=True, type="primary"):

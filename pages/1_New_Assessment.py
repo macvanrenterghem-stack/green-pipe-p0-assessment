@@ -159,14 +159,13 @@ def main():
     # Progress indicator
     progress_labels = [
         "Merchant Info",
-        "Upload File",
         "Map Attributes",
         "Coverage Results",
         "Item Name Quality",
         "Duplicate Detection"
     ]
     current_step = st.session_state.step
-    cols = st.columns(6)
+    cols = st.columns(5)
     for idx, (col, label) in enumerate(zip(cols, progress_labels), 1):
         with col:
             if idx < current_step:
@@ -182,146 +181,105 @@ def main():
     if current_step == 1:
         render_step_1_merchant_info()
     elif current_step == 2:
-        render_step_2_upload_file()
-    elif current_step == 3:
         render_step_3_map_attributes()
-    elif current_step == 4:
+    elif current_step == 3:
         render_step_4_view_results()
-    elif current_step == 5:
+    elif current_step == 4:
         render_step_5_item_name_quality()
-    elif current_step == 6:
+    elif current_step == 5:
         render_step_6_duplicate_detection()
 
 
 def render_step_1_merchant_info():
     """Step 1: Collect merchant information"""
-    st.header("Step 1: Merchant Information")
+    st.markdown('<div class="dd-step-header">Start a New Assessment</div>', unsafe_allow_html=True)
+    st.markdown('<p style="color:#666;font-size:0.9rem;margin-bottom:2rem;">Fill in the merchant details and upload their catalog CSV to begin.</p>', unsafe_allow_html=True)
 
-    with st.form("merchant_info_form"):
-        col1, col2 = st.columns(2)
+    col1, col2 = st.columns(2)
+    with col1:
+        merchant_name = st.text_input(
+            "Merchant Name",
+            placeholder="e.g. Timberland"
+        )
+    with col2:
+        merchant_biz_id = st.text_input(
+            "Merchant Business ID",
+            placeholder="e.g. 15627355  (TBD if unknown)"
+        )
 
-        with col1:
-            merchant_name = st.text_input(
-                "Merchant Name *",
-                help="Name of the merchant/brand"
-            )
-            merchant_id = st.text_input(
-                "Merchant ID (optional)",
-                help="Internal merchant ID if available"
-            )
+    epm_name = st.text_input(
+        "EPM Name",
+        placeholder="e.g. Jane Smith"
+    )
 
-        with col2:
-            epm_name = st.text_input(
-                "Your Name (EPM) *",
-                help="Your name for tracking purposes"
-            )
-            epm_email = st.text_input(
-                "Your Email *",
-                help="Your email address"
-            )
-
-        submitted = st.form_submit_button("Continue to Upload ➡️", use_container_width=True)
-
-        if submitted:
-            # Validate inputs
-            errors = []
-            if not merchant_name:
-                errors.append("Merchant Name is required")
-            if not epm_name:
-                errors.append("EPM Name is required")
-            if not epm_email:
-                errors.append("EPM Email is required")
-            elif "@" not in epm_email:
-                errors.append("Invalid email address")
-
-            if errors:
-                for error in errors:
-                    st.error(error)
-            else:
-                # Store merchant data in session state
-                st.session_state.merchant_data = {
-                    "merchant_name": merchant_name,
-                    "merchant_id": merchant_id if merchant_id else None,
-                    "epm_name": epm_name,
-                    "epm_email": epm_email
-                }
-                st.session_state.step = 2
-                st.rerun()
-
-
-def render_step_2_upload_file():
-    """Step 2: Upload CSV file"""
-    st.header("Step 2: Upload Merchant Catalog")
-
-    # Show merchant info
-    with st.expander("📋 Merchant Information", expanded=False):
-        merchant_data = st.session_state.merchant_data
-        col1, col2 = st.columns(2)
-        with col1:
-            st.write(f"**Merchant:** {merchant_data['merchant_name']}")
-        with col2:
-            st.write(f"**EPM:** {merchant_data['epm_name']}")
-
-    st.markdown("---")
-
-    # File upload
     uploaded_file = st.file_uploader(
-        "Upload Merchant Catalog CSV",
-        type=['csv'],
+        "Merchant Catalog CSV",
+        type=["csv"],
         help="Upload the merchant's product catalog in CSV format"
     )
 
-    if uploaded_file is not None:
+    if uploaded_file:
         try:
-            # Read CSV
-            with st.spinner("Reading CSV file..."):
-                df = CSVProcessor.read_csv_from_upload(uploaded_file)
-
-            # Show file statistics
+            df = CSVProcessor.read_csv_from_upload(uploaded_file)
             stats = CSVProcessor.get_basic_stats(df)
 
             col1, col2, col3 = st.columns(3)
             with col1:
-                st.metric("Total SKUs", stats['total_rows'])
+                st.metric("SKUs", f"{stats['total_rows']:,}")
             with col2:
-                st.metric("Total Columns", stats['total_columns'])
+                st.metric("Columns", stats['total_columns'])
             with col3:
-                st.metric("File Size", f"{stats['memory_usage_mb']:.2f} MB")
+                st.metric("File Size", f"{stats['memory_usage_mb']:.1f} MB")
 
-            # Show preview
-            st.markdown("### 📊 Data Preview (First 10 Rows)")
-            preview_df = CSVProcessor.get_preview(df, max_rows=10)
-            st.dataframe(preview_df, use_container_width=True)
-
-            # Show columns
-            with st.expander("📝 All Columns", expanded=False):
-                cols = CSVProcessor.get_column_names(df)
-                st.write(f"Found {len(cols)} columns:")
-                for i, col in enumerate(cols, 1):
-                    st.text(f"{i}. {col}")
-
-            # Action buttons
-            col1, col2 = st.columns([1, 4])
-            with col1:
-                if st.button("⬅️ Back", use_container_width=True):
-                    st.session_state.step = 1
-                    st.rerun()
-            with col2:
-                if st.button("Continue to Attribute Mapping ➡️", use_container_width=True, type="primary"):
-                    # Store uploaded data
-                    st.session_state.uploaded_df = df
-                    st.session_state.upload_filename = uploaded_file.name
-                    st.session_state.step = 3
-                    st.rerun()
+            with st.expander("Preview (first 5 rows)", expanded=False):
+                st.dataframe(df.head(5), use_container_width=True, hide_index=True)
 
         except Exception as e:
-            st.error(f"Error reading CSV file: {str(e)}")
-            st.info("Please ensure the file is a valid CSV format with proper encoding (UTF-8)")
+            st.error(f"Could not read CSV: {e}")
+            uploaded_file = None
+            df = None
+
+    st.markdown("---")
+
+    ready = (
+        uploaded_file is not None
+        and merchant_name.strip()
+        and epm_name.strip()
+    )
+
+    if st.button("Start Assessment →", type="primary", disabled=not ready):
+        st.session_state.merchant_data = {
+            "merchant_name":    merchant_name.strip(),
+            "merchant_biz_id":  merchant_biz_id.strip() if merchant_biz_id.strip() else "TBD",
+            "epm_name":         epm_name.strip(),
+        }
+        st.session_state.uploaded_df = df
+        st.session_state.upload_filename = uploaded_file.name
+        st.session_state.step = 2
+        st.rerun()
+
+    if not ready:
+        missing = []
+        if not merchant_name.strip():  missing.append("Merchant Name")
+        if not epm_name.strip():       missing.append("EPM Name")
+        if not uploaded_file:          missing.append("CSV file")
+        if missing:
+            st.caption(f"Still needed: {', '.join(missing)}")
 
 
 def render_step_3_map_attributes():
     """Step 3: Map DoorDash attributes to merchant columns"""
     st.header("Step 3: Map DoorDash Attributes")
+
+    md = st.session_state.merchant_data
+    st.markdown(
+        f'<p style="color:#666;font-size:0.9rem;margin-bottom:1rem;">'
+        f'<strong>{md["merchant_name"]}</strong>'
+        f' &nbsp;·&nbsp; Biz ID: <strong>{md["merchant_biz_id"]}</strong>'
+        f' &nbsp;·&nbsp; {st.session_state.uploaded_df.shape[0]:,} SKUs'
+        f'</p>',
+        unsafe_allow_html=True
+    )
 
     st.markdown(f"""
     <div class="warning-box">
@@ -400,13 +358,13 @@ def render_step_3_map_attributes():
     col1, col2 = st.columns([1, 4])
     with col1:
         if st.button("⬅️ Back", use_container_width=True):
-            st.session_state.step = 2
+            st.session_state.step = 1
             st.rerun()
     with col2:
         if st.button("Run Coverage Assessment ➡️", use_container_width=True, type="primary"):
             # Run assessment and move to results
             run_assessment()
-            st.session_state.step = 4
+            st.session_state.step = 3
             st.rerun()
 
 
@@ -651,11 +609,11 @@ def render_step_4_view_results():
     col1, col2, col3 = st.columns([1, 3, 1])
     with col1:
         if st.button("⬅️ Back", use_container_width=True):
-            st.session_state.step = 3
+            st.session_state.step = 2
             st.rerun()
     with col2:
         if st.button("Next: Item Name Quality ➡️", use_container_width=True, type="primary"):
-            st.session_state.step = 5
+            st.session_state.step = 4
             st.rerun()
     with col3:
         if st.button("🔄 New Assessment", use_container_width=True):
@@ -695,7 +653,7 @@ def render_step_5_item_name_quality():
         col1, _ = st.columns([1, 4])
         with col1:
             if st.button("⬅️ Back", use_container_width=True):
-                st.session_state.step = 4
+                st.session_state.step = 3
                 st.rerun()
         return
 
@@ -840,7 +798,7 @@ def render_step_5_item_name_quality():
     col1, col2, col3 = st.columns([1, 3, 1])
     with col1:
         if st.button("⬅️ Back", use_container_width=True):
-            st.session_state.step = 4
+            st.session_state.step = 3
             st.rerun()
     with col2:
         if st.button("Next: Duplicate Detection ➡️", use_container_width=True, type="primary"):
@@ -862,7 +820,7 @@ def render_step_5_item_name_quality():
             else:
                 st.session_state.dupe_results = None
 
-            st.session_state.step = 6
+            st.session_state.step = 5
             st.rerun()
     with col3:
         if st.button("🔄 New Assessment", use_container_width=True):
@@ -888,7 +846,7 @@ def render_step_6_duplicate_detection():
         col1, _ = st.columns([1, 4])
         with col1:
             if st.button("⬅️ Back", use_container_width=True):
-                st.session_state.step = 5
+                st.session_state.step = 4
                 st.rerun()
         return
 
@@ -990,7 +948,7 @@ def render_step_6_duplicate_detection():
     col1, col2 = st.columns([1, 4])
     with col1:
         if st.button("⬅️ Back", use_container_width=True):
-            st.session_state.step = 5
+            st.session_state.step = 4
             st.rerun()
     with col2:
         if st.button("🔄 Start New Assessment", use_container_width=True, type="primary"):
